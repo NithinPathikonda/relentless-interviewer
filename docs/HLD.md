@@ -1,36 +1,41 @@
 # High-level design
 
 ## Goal
-A voice interviewer that runs in the Antigravity CLI (`agy`), interviews on any subject, finds weak spots and brings them back until they are fixed. It costs nothing beyond the existing Antigravity plan.
+A voice interviewer that runs in the Antigravity CLI (`agy`), interviews mainly on the user's own repositories, or on any other subject, finds weak spots and brings them back until they are fixed. It costs nothing beyond the existing Antigravity plan.
 
 **Not goals:** cheating checks, AI video, a hosted service, multiple users.
 
 ## Components
 ```mermaid
 flowchart LR
-    U([You]) <-->|voice or text| A[agy CLI]
+    U([You]) <-->|voice or text| B[room page in Chrome]
+    B <-->|text| S[coach room: local server]
+    S <-->|one conversation| A[agy CLI]
     A -->|follows| R[AGENTS.md and skills]
     A -->|reads| M[materials, knowledge_base, workspace]
     A -->|runs| C[coach CLI]
     C --> D[(data/coach.db)]
     C --> P[reports/*.md]
     C --> W[data/weak_spots.md]
-    U --- B[room/index.html: camera and timer]
 ```
 
 | Component | Responsibility |
 |---|---|
-| `agy` | Speech, questions, follow-ups, judging answers, teaching |
+| `agy` | Questions, follow-ups, judging answers, teaching |
 | Skills | How to interview and train, per subject |
 | `coach` | Review dates, streaks, validation, storage, running code |
-| Room page | Shows your own camera and a timer; connected to nothing |
+| Room page | Microphone, spoken questions, transcript, camera and timer. The browser turns speech into text and text into speech |
+| `coach room` | Serves the page on this computer only and passes messages to `agy` |
 
 ## Main decisions
 1. **The model judges; code does the bookkeeping.** Models are unreliable at dates and counts, so tested Python owns them.
 2. **Two calls per session.** `coach brief` at the start and `coach report` at the end. Fewer tool calls means fewer pauses in a voice conversation.
 3. **SQLite is the source of truth.** Markdown files are generated for reading and never read back.
 4. **Standard library only at runtime.** Nothing to update or break.
-5. **Saving a report is one operation.** The report and its weak spots are stored together. Sending the same report again changes nothing.
+5. **The browser handles speech.** It needs no extra service or cost. Thinking time is never cut off, because an answer is sent only when you choose to send it.
+6. **Only our page may use the server.** `agy` can run commands, so requests need a secret from the page, the right origin and the right host name.
+7. **Repositories come first, as private copies.** Questions about your own code show real understanding better than general ones. Working on a copy means an interview can never change the original. The knowledge base adds at most one relevant question per repository session.
+8. **Saving a report is one operation.** The report and its weak spots are stored together. Sending the same report again changes nothing.
 
 ## What makes it a better interviewer
 | Feature | How it works | Owner |
@@ -52,7 +57,7 @@ Pauses ruin a spoken interview, so work is kept away from the conversation:
 ```mermaid
 sequenceDiagram
     participant U as You
-    participant A as agy
+    participant A as room page and agy
     participant C as coach
     U->>A: Start a strict SDE interview
     A->>C: brief --track sde
@@ -69,7 +74,7 @@ sequenceDiagram
 ```
 
 ## Privacy
-Files stay on this computer and personal folders are ignored by Git. Voice, and any file the agent reads, goes to Google through Antigravity.
+Files stay on this computer and personal folders are ignored by Git. Video never leaves the browser. Chrome sends speech to Google to turn it into text, and answers and any file the agent reads go to Google through Antigravity.
 
 ## Failure handling
 | Failure | Behaviour |
@@ -77,5 +82,6 @@ Files stay on this computer and personal folders are ignored by Git. Voice, and 
 | Quota runs out mid-interview | Continue the conversation after the reset, then end it normally |
 | Invalid report draft | `coach` names the bad field; the agent fixes it and retries; nothing is saved |
 | Damaged database | Clear error; the file is never overwritten |
-| Voice unavailable | Type, or use `/voice dictate` |
+| Microphone blocked or unavailable | The page explains why; type the answer instead |
+| `agy` stops or takes over 5 minutes | The answer stays in the text box; sending it again resumes the same conversation |
 | Solution never finishes | Process is killed at the time limit |

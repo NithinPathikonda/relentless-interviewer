@@ -33,3 +33,7 @@ class StorageError(CoachError):
 
 class RunnerError(CoachError):
     """Raised when the code runner cannot execute or parse a test suite."""
+
+
+class AgentError(CoachError):
+    """Raised when the interviewer cannot start or answer."""

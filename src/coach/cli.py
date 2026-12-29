@@ -3,18 +3,23 @@
 import argparse
 import json
 import os
+import signal
 import sys
 import tomllib
+import webbrowser
 from collections.abc import Sequence
 from datetime import date
 from enum import StrEnum
 from pathlib import Path
 from typing import NoReturn
 
+from coach.adapters.agy import AgyInterviewer
 from coach.adapters.markdown import MarkdownReportWriter, MarkdownWeakSpotWriter
+from coach.adapters.repos import GitRepoLibrary
 from coach.adapters.runner import DEFAULT_TIMEOUT_SECONDS, run_solution
 from coach.adapters.sqlite import SQLiteUnitOfWork
 from coach.domain.errors import (
+    AgentError,
     CoachError,
     NotFoundError,
     RunnerError,
@@ -34,6 +39,7 @@ from coach.domain.models import (
     WeakSpot,
     WeakSpotCounts,
 )
+from coach.room import DEFAULT_PORT, RoomServer
 from coach.services.brief import DEFAULT_DUE_LIMIT, BriefService
 from coach.services.reports import ReportService
 from coach.services.weak_spots import WeakSpotService
@@ -44,6 +50,8 @@ EXIT_VALIDATION = 2
 EXIT_NOT_FOUND = 3
 EXIT_STORAGE = 4
 EXIT_RUNNER = 5
+EXIT_AGENT = 6
+MAX_PORT = 65_535
 
 _REPORT_REQUIRED = frozenset(
     {
@@ -392,6 +400,13 @@ def _build_parser() -> _CoachArgumentParser:
     run_cmd.add_argument("cases")
     run_cmd.add_argument("--timeout", default=str(DEFAULT_TIMEOUT_SECONDS))
 
+    repo = subparsers.add_parser("repo", help="Copy a repository to be interviewed on.")
+    repo.add_argument("source", help="An https link or the full path of a local repository.")
+
+    room = subparsers.add_parser("room", help="Open the voice interview page.")
+    room.add_argument("--port", default=str(DEFAULT_PORT))
+    room.add_argument("--no-open", action="store_true", help="Do not open the browser.")
+
     return parser
 
 
@@ -420,6 +435,8 @@ def _emit_error(exc: CoachError) -> int:
         return EXIT_STORAGE
     if isinstance(exc, RunnerError):
         return EXIT_RUNNER
+    if isinstance(exc, AgentError):
+        return EXIT_AGENT
     return EXIT_STORAGE
 
 
@@ -452,6 +469,45 @@ def _cmd_run(args: argparse.Namespace) -> int:
     result = run_solution(Path(args.solution), Path(args.cases), timeout=timeout)
     _emit_json(result.to_dict())
     return EXIT_OK if result.all_passed else EXIT_RUN_FAILED
+
+
+def _repo_library(home: Path) -> GitRepoLibrary:
+    return GitRepoLibrary(home / "materials" / "repos")
+
+
+def _cmd_repo(args: argparse.Namespace, home: Path) -> int:
+    copy = _repo_library(home).fetch(args.source)
+    _emit_json({"name": copy.name, "path": str(copy)})
+    return EXIT_OK
+
+
+def _cmd_room(args: argparse.Namespace, home: Path) -> int:
+    port = _parse_int_arg(args.port, "port")
+    if not 0 <= port <= MAX_PORT:
+        raise ValidationError("port", f"must be between 0 and {MAX_PORT}")
+    # Closing the terminal window must also stop agy, just like Ctrl+C.
+    for closing in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(closing, signal.default_int_handler)
+    interviewer = AgyInterviewer(home)
+    try:
+        server = RoomServer(home / "room", interviewer, _repo_library(home), port)
+    except OSError as exc:
+        raise AgentError(
+            f"Could not open port {port}: {exc.strerror}. "
+            "The room may already be running; close it or use --port."
+        ) from exc
+    try:
+        with server:
+            interviewer.start()
+            print(f"Interview room: {server.url}\nPress Ctrl+C to close it.", flush=True)
+            if not args.no_open:
+                webbrowser.open(server.url)
+            server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nInterview room closed.")
+    finally:
+        interviewer.close()
+    return EXIT_OK
 
 
 def _cmd_brief(args: argparse.Namespace, uow: SQLiteUnitOfWork, home: Path) -> int:
@@ -558,6 +614,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_run(args)
 
     home = resolve_home()
+    if args.command == "room":
+        return _cmd_room(args, home)
+    if args.command == "repo":
+        return _cmd_repo(args, home)
     uow = SQLiteUnitOfWork(home / "data" / "coach.db")
     try:
         if args.command == "brief":

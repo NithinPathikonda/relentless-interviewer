@@ -1,6 +1,6 @@
 ---
 name: interview
-description: Run a spoken mock interview on any track (SDE, AI/ML, behavioral, GRE, English, or custom material), adapt difficulty, weave in due weak spots silently, and produce a scored debrief. Use when the user says things like "start a strict SDE interview", "interview me on my resume", "quiz me on this PDF", "GRE practice", "mock behavioral round", "practice English speaking", or "run an AI system design interview".
+description: Run a spoken mock interview on any track (SDE, AI/ML, behavioral, GRE, English, or custom material), adapt difficulty, weave in due weak spots silently, and produce a scored debrief. Use when the user says things like "start a strict SDE interview", "interview me on my resume", "interview me on my repository", "test me on this repo", "quiz me on this PDF", "GRE practice", "mock behavioral round", "practice English speaking", or "run an AI system design interview".
 ---
 
 # Mock Interview Skill
@@ -23,6 +23,7 @@ Extract four settings from the user's message (use defaults when omitted):
   - Leadership, STAR stories, culture, manager round -> `behavioral`
   - GRE Quant, Verbal, or Analytical Writing -> `gre`
   - Spoken English fluency, clarity, grammar -> `english`
+  - A code repository -> `custom`, with the repository name as the topic. Repositories are the user's main practice material: when they name one, it takes priority over the other tracks.
   - Any PDF, paper, slides, study guide, or other subject -> `custom`
   - Resume or job description -> map to the requested round (`sde`, `ai-ml`, `behavioral`, or `custom`).
   - If the track is genuinely unclear, ask one short spoken question to clarify.
@@ -58,6 +59,7 @@ Note from the JSON response:
 Keep context lean for low-latency voice turns:
 
 - Read **ONLY the one matching track reference**: `.agents/skills/interview/references/<track>.md`.
+- For a repository, read `.agents/skills/interview/references/repo.md` **instead of** `custom.md`.
 - For `sde` or `ai-ml`, inspect the relevant `INDEX.md` (`knowledge_base/coding/INDEX.md`, `knowledge_base/sysdesign/INDEX.md`, or `knowledge_base/ai-ml/INDEX.md`) and open **at most one or two** problem files.
 - If the user references specific files in `materials/` or this repo, read only those files.
 
@@ -71,7 +73,7 @@ Keep context lean for low-latency voice turns:
 ### 6. Conduct the interview
 
 - Open in character in one short spoken turn (~40 words max): note the time box briefly and ask the **first single question**, then stop and wait.
-- **Speed rule**: make **no tool calls** between a question and its follow-up, except to read or run the user's code.
+- **Speed rule**: make **no tool calls** between a question and its follow-up, except to read or run the user's code, or to check an answer about their repository.
 - **Follow-up ladder** (at most **4 follow-ups** per question, one step per turn based strictly on what the candidate just said):
   1. **Clarify** ambiguous claims, terms, or ownership.
   2. **Justify** why this approach or tradeoff beats alternatives.

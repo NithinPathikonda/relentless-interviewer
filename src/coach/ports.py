@@ -131,3 +131,23 @@ class MaterialsReader(Protocol):
     def list_files(self) -> tuple[str, ...]:
         """Return sorted names of files inside `materials/`."""
         ...
+
+
+class Interviewer(Protocol):
+    """Holds one interview conversation."""
+
+    def ask(self, text: str) -> str:
+        """Send what the user said and return the interviewer's reply."""
+        ...
+
+    def reset(self) -> None:
+        """Start again with an empty conversation."""
+        ...
+
+
+class RepoLibrary(Protocol):
+    """Provides private copies of repositories to interview on."""
+
+    def fetch(self, source: str) -> Path:
+        """Copy the repository at a link or folder and return the copy's path."""
+        ...

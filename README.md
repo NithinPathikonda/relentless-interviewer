@@ -9,21 +9,26 @@ A voice-first AI interviewer that runs in the Antigravity CLI (`agy`), interview
    ```bash
    ./start.sh
    ```
-   This syncs the local environment, opens the local camera and timer page (`room/index.html`, connected to nothing), and launches `agy`. Use `./start.sh --no-camera` to skip the camera page.
-3. Press **F6** in `agy` to speak (or type your answers, or use `/voice dictate`).
-4. Try saying:
-   - `"Start a strict SDE interview"`
-   - `"Interview me on my resume"`
-   - `"Run an AI system design interview"`
-   - `"Mock behavioral round"`
-   - `"Drill my weak spots"`
-   - `"End interview"` when you are ready for your scored debrief.
+   This opens the interview room at `http://127.0.0.1:8765/`. Use Chrome, and allow the microphone and camera when asked.
+3. Choose **My repository** and paste a GitHub link or the full path of a project folder, or pick another interview. Then select **Start interview**. The first question takes about a minute, because the interviewer reads its guide and your code first. Later replies take about 5 to 10 seconds.
+4. Listen to the question, then talk. The microphone opens by itself and stays open while you think. Select **Send answer** when you finish.
+5. Select **End interview** for your scored debrief.
+
+You can type at any time. To use Antigravity in the terminal instead, run `./start.sh --terminal`.
 
 ## Personal materials (`materials/`)
 
 Drop files you want to be interviewed on into `materials/` (kept private and ignored by Git):
 - `materials/profile.md` — your target role, level, companies, and focus areas.
 - Resumes, notes, PDFs, or job descriptions you want questions pulled from.
+
+## Interviews on your repositories
+
+The interviewer reads your code, asks why it works the way it does, and checks your answers against the real files. Weak spots are tracked per repository, so the next session starts where you struggled.
+
+- It works on a private copy in `materials/repos/`, taken from your latest commit. Your project is never changed.
+- Commit your work first, because uncommitted changes are not included.
+- Code it reads is sent to Google through Antigravity. Do not use a repository you are not allowed to share.
 
 ## How weak spots come back
 
@@ -41,15 +46,15 @@ After each debrief, a full Markdown report is saved in `reports/` (named `YYYY-M
 ## Limits to keep in mind
 
 - **Antigravity quota:** if your quota resets mid-interview, continue the same conversation afterward and end it normally.
-- **Privacy:** files stay on your computer, but voice audio and any file the agent reads are sent to Google through Antigravity.
+- **Privacy:** video never leaves your browser. Chrome sends your speech to Google to turn it into text, and your answers and any file the agent reads go to Google through Antigravity.
 - **Speech metrics:** filler-word and pacing notes are approximate impressions from transcripts, not acoustic measurements.
 - **Code runner:** `coach run` enforces a time limit, not a security sandbox — run only your own code.
 
 ## Common fixes
 
 - **`uv` or `agy` not found:** install the missing tool and ensure it is on your `PATH`.
-- **Voice not working:** type your answers directly, or run `/voice dictate`.
-- **Camera page did not open:** open `room/index.html` manually in your browser, or run `./start.sh --no-camera`.
+- **Microphone not working:** use Chrome, allow the microphone from the icon beside the address bar, and turn Chrome on in System Settings > Privacy & Security > Microphone. You can always type.
+- **"The room may already be running":** close the other terminal, or run `./start.sh --port 9000`.
 - **Database error:** `coach` never deletes or overwrites a damaged `data/coach.db`; inspect or restore your backup before retrying.
 
 ## Developer checks

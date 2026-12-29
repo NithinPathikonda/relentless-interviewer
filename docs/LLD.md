@@ -31,7 +31,7 @@ Frozen, slotted, keyword-only dataclasses:
 Constructors validate in `__post_init__` and raise `ValidationError(field, message)`. Text is trimmed; required text cannot be blank. `subtopic` may be blank. Severity is 1 to 5. `bool` is not accepted as an integer.
 
 ### `errors.py`
-`CoachError` is the base. Subclasses: `ValidationError`, `NotFoundError`, `StorageError`, `RunnerError`.
+`CoachError` is the base. Subclasses: `ValidationError`, `NotFoundError`, `StorageError`, `RunnerError`, `AgentError`.
 
 ### `scheduler.py` (pure functions)
 | Function | Rule |
@@ -59,6 +59,9 @@ Review rules:
 - `UnitOfWork`: context manager exposing `weak_spots` and `reports`; commits on success, rolls back on any exception.
 - `ReportWriter`: `write(report, today, digest) -> Path`, `discard(path)`
 - `WeakSpotWriter`: `write(spots)`
+- `MaterialsReader`: `has_profile()`, `list_files()`
+- `RepoLibrary`: `fetch(source) -> Path`
+- `Interviewer`: `ask(text) -> str`, `reset()`
 
 ## Services (`coach/services`)
 - `WeakSpotService`: `record(gap)`, `review(review)`, `due(track, limit)`, `stats()`. Stats include the last 10 scores and levels per track.
@@ -97,6 +100,26 @@ After each committed change the weak-spot Markdown is regenerated. If that write
 - Tuples equal lists. `unordered` ignores top-level order only.
 - This is a time limit, not a security sandbox. Run only your own code.
 
+### `agy.py`
+- `AgyInterviewer` keeps one `agy --input-format stream-json --output-format stream-json --mode auto --sandbox --effort low` process open. Starting a process takes about 5 seconds, so it is started early and reused. In a test interview, low effort replied in 5 to 9 seconds and medium in 7 to 9, with similar questions; low also started and scored faster.
+- Each turn writes one `{"event": "user", "message": {...}}` line and reads until the `result` event. Other events are ignored.
+- One turn at a time. A turn over 5 minutes ends the process group.
+- If the process has stopped, the next turn starts a new one with `--conversation ID`.
+
+### `repos.py`
+- `GitRepoLibrary.fetch` copies an `https://` link or a local Git folder into `materials/repos/<name>`, which Git ignores. It takes the default branch with the last 50 commits, so uncommitted changes are not included.
+- The copy is made beside the target and swapped in only when complete. An existing copy is replaced; the original is never touched.
+- `git` runs without a shell or password prompt and stops after 3 minutes. Private repositories work when `git` is already signed in.
+- Sessions use the `custom` track with the repository name as the topic, so no schema change is needed.
+
+## Room (`coach/room.py` and `room/`)
+- `RoomServer` listens on `127.0.0.1` only, port 8765 by default. The port is fixed so the browser remembers the microphone permission.
+- `GET /`, `/room.css` and `/room.js` are the only files served. The page receives a random token for each run.
+- `POST /api/message` with `{"text"}` returns `{"reply"}`. `POST /api/repo` with `{"text"}` copies a repository and returns its `{"name"}`. `POST /api/reset` starts a new conversation. Errors return `{"error"}`.
+- Every request needs the exact `Host`. Every `POST` also needs the token header and, when present, the matching `Origin`. Bodies are limited to 64 KB.
+- Page states: setup, thinking, speaking, listening, ready. The microphone opens after each spoken question and stays open through pauses until the answer is sent.
+- Fenced blocks in a reply are shown but not spoken. If a turn fails, the answer returns to the text box.
+
 ## CLI (`coach/cli.py`)
 | Command | Purpose |
 |---|---|
@@ -106,16 +129,18 @@ After each committed change the weak-spot Markdown is regenerated. If that write
 | `coach add --track --topic [--subtopic] --error-type --severity --detail` | Log one weak spot |
 | `coach pass ID`, `coach fail ID` | Record a review |
 | `coach stats` | Counts by track and status |
+| `coach repo SOURCE` | Copy a repository to be interviewed on |
+| `coach room [--port P] [--no-open]` | Open the voice interview page until Ctrl+C |
 | `coach run SOLUTION CASES [--timeout S]` | Test code |
 
-- Success prints one JSON object to stdout and exits 0.
-- Failure prints `{"error": {"type", "message", "field"?}}` to stderr. Exit codes: 2 invalid input, 3 not found, 4 storage, 5 runner.
+- Except for `coach room`, success prints one JSON object to stdout and exits 0.
+- Failure prints `{"error": {"type", "message", "field"?}}` to stderr. Exit codes: 2 invalid input, 3 not found, 4 storage, 5 runner, 6 interviewer or room.
 - `coach run` exits 0 when all cases pass and 1 when any fail.
 - The project folder is `COACH_HOME` if set, otherwise the nearest parent folder with a `pyproject.toml` naming `coach`.
 - Draft JSON uses the dataclass field names. Unknown and missing fields are rejected with the field path, such as `gaps[0].severity`.
 
 ## Tests
 - Unit: domain, scheduler and services with in-memory fakes and a fixed clock.
-- Integration: SQLite, Markdown, runner and CLI in temporary folders.
+- Integration: SQLite, Markdown, runner and CLI in temporary folders. The room is tested with a fake `agy`.
 - Speed: `coach brief` with 1,000 weak spots and 200 reports finishes in under 300 ms, measured as the best of five runs.
 - At least 90% coverage; `mypy --strict` and `ruff` clean.
