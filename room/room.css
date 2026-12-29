@@ -325,9 +325,30 @@ body[data-mode="arena"] .arena-hud {
 .header-brand {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 1rem;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
   min-width: 0;
+}
+
+.brand-icon {
+  width: 1.65rem;
+  height: 1.65rem;
+  flex: 0 0 auto;
+}
+
+.brand-icon-bg {
+  fill: var(--btn-primary-bg);
+}
+
+.brand-icon-stroke {
+  fill: none;
+  stroke: var(--btn-primary-text);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.brand-icon-dot {
+  fill: var(--accent, var(--pip-speaking));
 }
 
 .room-title {
