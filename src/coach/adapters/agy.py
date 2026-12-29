@@ -23,8 +23,8 @@ DEFAULT_COMMAND = (
     "auto",
     "--sandbox",
 )
-# Higher thinking levels made each spoken reply slower without asking better questions.
-DEFAULT_MODEL = "gemini-4-neon-low"
+# The fastest model in a side-by-side test of spoken follow-ups; long pauses ruin an interview.
+DEFAULT_MODEL = "gemini-helium-low"
 DEFAULT_TURN_TIMEOUT_SECONDS = 300.0
 ACCOUNT_TIMEOUT_SECONDS = 30.0
 

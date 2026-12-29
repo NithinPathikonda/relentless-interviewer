@@ -102,7 +102,7 @@ After each committed change the weak-spot Markdown is regenerated. If that write
 - This is a time limit, not a security sandbox. Run only your own code.
 
 ### `agy.py`
-- `AgyInterviewer` keeps one `agy --input-format stream-json --output-format stream-json --mode auto --sandbox --model ID` process open. The default model is `gemini-4-neon-low`. Starting a process takes about 5 seconds, so it is started early and reused. In a test interview, low effort replied in 5 to 9 seconds and medium in 7 to 9, with similar questions; low also started and scored faster.
+- `AgyInterviewer` keeps one `agy --input-format stream-json --output-format stream-json --mode auto --sandbox --model ID` process open. The default model is `gemini-helium-low`. Starting a process takes about 5 seconds, so it is started early and reused. In one side-by-side test, short follow-ups took 2.5 to 3 seconds with Helium Low, 3 to 4.5 with Hydrogen Low, 4.5 to 6 with Carbon Low and 5 to 18.5 with Neon Low.
 - Each turn writes one `{"event": "user", "message": {...}}` line and reads until the `result` event. Other events are ignored.
 - One turn at a time. A turn over 5 minutes ends the process group.
 - `use_model` restarts the process with the new model and the same conversation.
