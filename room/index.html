@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'sha256-6mPm2aLOYx5MOtiw9JVmhf/7kkr+7jbauiylOFWusIY='; script-src 'sha256-l9y926gEPL0u7Cl3CmTmv0Rb/pOQcQ7Fy1ZMrLFyY6k='; base-uri 'none'; form-action 'none'">
+  <title>Interview Room</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f5f4;
+      --surface: #ffffff;
+      --stage-bg: #e7e5e4;
+      --stage-text: #1c1917;
+      --stage-muted: #44403c;
+      --text: #1c1917;
+      --muted: #57534e;
+      --border: #d6d3d1;
+      --btn-bg: #ffffff;
+      --btn-hover: #f5f5f4;
+      --btn-active: #e7e5e4;
+      --btn-primary-bg: #1c1917;
+      --btn-primary-text: #fafaf9;
+      --btn-primary-hover: #292524;
+      --focus: #1d4ed8;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141413;
+        --surface: #1d1d1b;
+        --stage-bg: #0f0f0e;
+        --stage-text: #f5f5f4;
+        --stage-muted: #a8a29e;
+        --text: #f5f5f4;
+        --muted: #a8a29e;
+        --border: #333330;
+        --btn-bg: #262623;
+        --btn-hover: #30302c;
+        --btn-active: #3a3a35;
+        --btn-primary-bg: #f5f5f4;
+        --btn-primary-text: #141413;
+        --btn-primary-hover: #e7e5e4;
+        --focus: #93c5fd;
+      }
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .room {
+      min-height: 100vh;
+      min-height: 100dvh;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 1.25rem 1.5rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .room-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.35rem 1.5rem;
+    }
+
+    .room-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .privacy-note {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    .room-main {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.875rem;
+      min-height: 0;
+    }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: calc(100vh - 13.5rem);
+      max-height: calc(100dvh - 13.5rem);
+      min-height: 220px;
+      background: var(--stage-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .camera-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transform: scaleX(-1);
+    }
+
+    .placeholder {
+      padding: 1.5rem;
+      max-width: 44ch;
+      text-align: center;
+      color: var(--stage-text);
+    }
+
+    .placeholder-title {
+      margin: 0 0 0.4rem;
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+
+    .placeholder-message {
+      margin: 0;
+      font-size: 0.9375rem;
+      color: var(--stage-muted);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.25rem;
+      padding: 0.875rem 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .timer-block {
+      display: flex;
+      align-items: baseline;
+      gap: 0.6rem;
+    }
+
+    .timer-label {
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    .timer-value {
+      font-size: 1.5rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+    }
+
+    .button-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .btn {
+      appearance: none;
+      margin: 0;
+      padding: 0.55rem 0.95rem;
+      min-height: 2.5rem;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--btn-bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.9375rem;
+      font-weight: 500;
+      line-height: 1.2;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+
+    .btn:hover {
+      background: var(--btn-hover);
+    }
+
+    .btn:active {
+      background: var(--btn-active);
+    }
+
+    .btn-primary {
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
+      border-color: var(--btn-primary-bg);
+    }
+
+    .btn-primary:hover {
+      background: var(--btn-primary-hover);
+    }
+
+    .btn-primary:active {
+      background: var(--btn-primary-bg);
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .status-line {
+      margin: 0;
+      min-height: 1.4em;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 600px) {
+      .room {
+        padding: 0.875rem 0.875rem 1rem;
+        gap: 0.75rem;
+      }
+
+      .stage {
+        aspect-ratio: 4 / 3;
+        max-height: calc(100vh - 15rem);
+        max-height: calc(100dvh - 15rem);
+        min-height: 180px;
+      }
+
+      .controls {
+        padding: 0.75rem;
+      }
+
+      .timer-value {
+        font-size: 1.35rem;
+      }
+
+      .button-group {
+        width: 100%;
+      }
+
+      .btn {
+        flex: 1 1 auto;
+        text-align: center;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="room">
+    <header class="room-header">
+      <h1 class="room-title">Interview Room</h1>
+      <p class="privacy-note">Only you can see this. Nothing is recorded or sent.</p>
+    </header>
+
+    <main class="room-main">
+      <section class="stage" aria-label="Camera preview">
+        <video id="camera-video" class="camera-video" autoplay playsinline muted hidden></video>
+        <div id="camera-placeholder" class="placeholder">
+          <h2 id="placeholder-title" class="placeholder-title">Starting camera</h2>
+          <p id="placeholder-message" class="placeholder-message">Requesting local camera access. No audio is used.</p>
+        </div>
+      </section>
+
+      <section class="controls" aria-label="Session controls">
+        <div class="timer-block">
+          <span class="timer-label" id="timer-label">Elapsed</span>
+          <span id="timer-display" class="timer-value" role="timer" aria-labelledby="timer-label">00:00</span>
+        </div>
+
+        <div class="button-group">
+          <button type="button" id="timer-toggle" class="btn btn-primary">Start timer</button>
+          <button type="button" id="timer-reset" class="btn">Reset</button>
+          <button type="button" id="camera-toggle" class="btn">Camera off</button>
+        </div>
+      </section>
+
+      <p id="status-line" class="status-line" role="status" aria-live="polite" aria-atomic="true"></p>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const videoEl = document.getElementById("camera-video");
+      const placeholderEl = document.getElementById("camera-placeholder");
+      const placeholderTitleEl = document.getElementById("placeholder-title");
+      const placeholderMessageEl = document.getElementById("placeholder-message");
+      const timerDisplayEl = document.getElementById("timer-display");
+      const timerToggleBtn = document.getElementById("timer-toggle");
+      const timerResetBtn = document.getElementById("timer-reset");
+      const cameraToggleBtn = document.getElementById("camera-toggle");
+      const statusLineEl = document.getElementById("status-line");
+
+      let accumulatedMs = 0;
+      let startedAt = null;
+      let timerIntervalId = null;
+
+      let activeStream = null;
+      let cameraWanted = false;
+      let cameraRequestId = 0;
+
+      function announce(message) {
+        if (statusLineEl.textContent === message) {
+          statusLineEl.textContent = "";
+          window.setTimeout(() => {
+            statusLineEl.textContent = message;
+          }, 20);
+          return;
+        }
+        statusLineEl.textContent = message;
+      }
+
+      function showPlaceholder(title, message) {
+        videoEl.hidden = true;
+        placeholderTitleEl.textContent = title;
+        placeholderMessageEl.textContent = message;
+        placeholderEl.hidden = false;
+      }
+
+      function showVideo() {
+        placeholderEl.hidden = true;
+        videoEl.hidden = false;
+      }
+
+      function updateCameraButton() {
+        cameraToggleBtn.textContent = cameraWanted ? "Camera off" : "Camera on";
+      }
+
+      function formatElapsed(ms) {
+        const totalSeconds = Math.floor(Math.max(0, ms) / 1000);
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+        const mm = String(minutes).padStart(2, "0");
+        const ss = String(seconds).padStart(2, "0");
+        if (hours > 0) {
+          return `${hours}:${mm}:${ss}`;
+        }
+        return `${mm}:${ss}`;
+      }
+
+      function getElapsedMs() {
+        if (startedAt === null) {
+          return accumulatedMs;
+        }
+        return accumulatedMs + Math.max(0, performance.now() - startedAt);
+      }
+
+      function renderTimer() {
+        timerDisplayEl.textContent = formatElapsed(getElapsedMs());
+      }
+
+      function stopTimerLoop() {
+        if (timerIntervalId !== null) {
+          window.clearInterval(timerIntervalId);
+          timerIntervalId = null;
+        }
+      }
+
+      function startTimer() {
+        if (startedAt !== null) {
+          return;
+        }
+        startedAt = performance.now();
+        timerToggleBtn.textContent = "Pause timer";
+        renderTimer();
+        stopTimerLoop();
+        timerIntervalId = window.setInterval(renderTimer, 250);
+        announce("Timer started.");
+      }
+
+      function pauseTimer() {
+        if (startedAt === null) {
+          return;
+        }
+        accumulatedMs = getElapsedMs();
+        startedAt = null;
+        stopTimerLoop();
+        timerToggleBtn.textContent = "Start timer";
+        renderTimer();
+        announce(`Timer paused at ${formatElapsed(accumulatedMs)}.`);
+      }
+
+      function resetTimer() {
+        accumulatedMs = 0;
+        startedAt = null;
+        stopTimerLoop();
+        timerToggleBtn.textContent = "Start timer";
+        renderTimer();
+        announce("Timer reset to 00:00.");
+      }
+
+      function stopStream(stream) {
+        if (!stream) {
+          return;
+        }
+        for (const track of stream.getTracks()) {
+          track.onended = null;
+          track.stop();
+        }
+      }
+
+      function releaseActiveStream() {
+        if (activeStream) {
+          stopStream(activeStream);
+          activeStream = null;
+        }
+        videoEl.srcObject = null;
+      }
+
+      function handleTrackEnded(endedStream) {
+        if (activeStream !== endedStream || !cameraWanted) {
+          return;
+        }
+        cameraWanted = false;
+        releaseActiveStream();
+        updateCameraButton();
+        const message = "Your camera was unplugged or disconnected. Reconnect it and select Camera on to resume.";
+        showPlaceholder("Camera unplugged", message);
+        announce(message);
+      }
+
+      function describeCameraError(error) {
+        const name = error && typeof error.name === "string" ? error.name : "";
+        if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
+          return {
+            title: "Camera permission denied",
+            message: "Allow camera access for this page in your browser settings and macOS Privacy settings, then select Camera on to try again."
+          };
+        }
+        if (name === "NotFoundError" || name === "DevicesNotFoundError" || name === "OverconstrainedError") {
+          return {
+            title: "No camera found",
+            message: "Connect a camera or make sure one is enabled, then select Camera on to try again."
+          };
+        }
+        if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError") {
+          return {
+            title: "Camera busy or unavailable",
+            message: "Another app may be using your camera. Close it and select Camera on to try again."
+          };
+        }
+        return {
+          title: "Camera unavailable",
+          message: "Check your camera connection and permissions, then select Camera on to try again."
+        };
+      }
+
+      async function startCamera() {
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+          cameraWanted = false;
+          releaseActiveStream();
+          updateCameraButton();
+          const message = "This browser cannot access the camera on this page. Open it in a current version of Safari, Chrome, or Firefox, or use the timer without video.";
+          showPlaceholder("Unsupported browser", message);
+          announce(message);
+          return;
+        }
+
+        cameraWanted = true;
+        const requestId = ++cameraRequestId;
+        releaseActiveStream();
+        updateCameraButton();
+        showPlaceholder("Starting camera", "Requesting local camera access. No audio is used.");
+        announce("Starting camera.");
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+          });
+
+          if (!cameraWanted || requestId !== cameraRequestId) {
+            stopStream(stream);
+            return;
+          }
+
+          const videoTracks = stream.getVideoTracks();
+          if (videoTracks.length === 0) {
+            stopStream(stream);
+            cameraWanted = false;
+            updateCameraButton();
+            const message = "No camera stream was returned. Connect a camera and select Camera on to try again.";
+            showPlaceholder("No camera found", message);
+            announce(message);
+            return;
+          }
+
+          activeStream = stream;
+          for (const track of videoTracks) {
+            track.onended = () => handleTrackEnded(stream);
+          }
+
+          videoEl.srcObject = stream;
+          showVideo();
+          updateCameraButton();
+          announce("Camera is on.");
+
+          try {
+            await videoEl.play();
+          } catch {
+            // Autoplay muted video may already be playing or awaiting interaction.
+          }
+        } catch (error) {
+          if (!cameraWanted || requestId !== cameraRequestId) {
+            return;
+          }
+          cameraWanted = false;
+          releaseActiveStream();
+          updateCameraButton();
+          const details = describeCameraError(error);
+          showPlaceholder(details.title, details.message);
+          announce(details.message);
+        }
+      }
+
+      function turnCameraOff() {
+        cameraWanted = false;
+        cameraRequestId += 1;
+        releaseActiveStream();
+        updateCameraButton();
+        showPlaceholder("Camera is off", "Select Camera on whenever you want video back.");
+        announce("Camera is off.");
+      }
+
+      timerToggleBtn.addEventListener("click", () => {
+        if (startedAt === null) {
+          startTimer();
+        } else {
+          pauseTimer();
+        }
+      });
+
+      timerResetBtn.addEventListener("click", resetTimer);
+
+      cameraToggleBtn.addEventListener("click", () => {
+        if (cameraWanted) {
+          turnCameraOff();
+        } else {
+          startCamera();
+        }
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && startedAt !== null) {
+          renderTimer();
+        }
+      });
+
+      if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === "function") {
+        navigator.mediaDevices.addEventListener("devicechange", () => {
+          if (!activeStream || !cameraWanted) {
+            return;
+          }
+          const tracks = activeStream.getVideoTracks();
+          if (tracks.length === 0 || tracks.every((track) => track.readyState === "ended")) {
+            handleTrackEnded(activeStream);
+          }
+        });
+      }
+
+      window.addEventListener("pagehide", releaseActiveStream);
+      window.addEventListener("beforeunload", releaseActiveStream);
+
+      renderTimer();
+      startCamera();
+    })();
+  </script>
+</body>
+</html>
