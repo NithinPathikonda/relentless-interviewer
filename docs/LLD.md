@@ -61,7 +61,8 @@ Review rules:
 - `WeakSpotWriter`: `write(spots)`
 - `MaterialsReader`: `has_profile()`, `list_files()`
 - `RepoLibrary`: `fetch(source) -> Path`
-- `Interviewer`: `ask(text) -> str`, `reset()`
+- `Interviewer`: `model`, `use_model(model)`, `ask(text) -> Reply(text, total_tokens)`, `reset()`
+- `ModelAccount`: `models()`, `limits()`
 
 ## Services (`coach/services`)
 - `WeakSpotService`: `record(gap)`, `review(review)`, `due(track, limit)`, `stats()`. Stats include the last 10 scores and levels per track.
@@ -101,9 +102,12 @@ After each committed change the weak-spot Markdown is regenerated. If that write
 - This is a time limit, not a security sandbox. Run only your own code.
 
 ### `agy.py`
-- `AgyInterviewer` keeps one `agy --input-format stream-json --output-format stream-json --mode auto --sandbox --effort low` process open. Starting a process takes about 5 seconds, so it is started early and reused. In a test interview, low effort replied in 5 to 9 seconds and medium in 7 to 9, with similar questions; low also started and scored faster.
+- `AgyInterviewer` keeps one `agy --input-format stream-json --output-format stream-json --mode auto --sandbox --model ID` process open. The default model is `gemini-4-neon-low`. Starting a process takes about 5 seconds, so it is started early and reused. In a test interview, low effort replied in 5 to 9 seconds and medium in 7 to 9, with similar questions; low also started and scored faster.
 - Each turn writes one `{"event": "user", "message": {...}}` line and reads until the `result` event. Other events are ignored.
 - One turn at a time. A turn over 5 minutes ends the process group.
+- `use_model` restarts the process with the new model and the same conversation.
+- `agy` reports a running token total for the whole conversation, including turns before a restart. Cached tokens are not included. The first turn after a model change costs more, because the new model reads the conversation again.
+- `AgyAccount` reads `agy models` and `agy usage --json`. Neither uses tokens; each takes about 6 seconds, so the page loads them in the background.
 - If the process has stopped, the next turn starts a new one with `--conversation ID`.
 
 ### `repos.py`
@@ -116,6 +120,7 @@ After each committed change the weak-spot Markdown is regenerated. If that write
 - `RoomServer` listens on `127.0.0.1` only, port 8765 by default. The port is fixed so the browser remembers the microphone permission.
 - `GET /`, `/room.css` and `/room.js` are the only files served. The page receives a random token for each run.
 - `POST /api/message` with `{"text"}` returns `{"reply"}`. `POST /api/repo` with `{"text"}` copies a repository and returns its `{"name"}`. `POST /api/reset` starts a new conversation. Errors return `{"error"}`.
+- `GET /api/models` and `GET /api/limits` need the token too. `POST /api/model` with `{"text": ID}` changes the model. Limits are refreshed after a reply, at most once a minute.
 - Every request needs the exact `Host`. Every `POST` also needs the token header and, when present, the matching `Origin`. Bodies are limited to 64 KB.
 - Page states: setup, thinking, speaking, listening, ready. The microphone opens after each spoken question and stays open through pauses until the answer is sent.
 - Fenced blocks in a reply are shown but not spoken. If a turn fails, the answer returns to the text box.

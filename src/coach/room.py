@@ -2,12 +2,13 @@
 
 import json
 import secrets
+from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from coach.domain.errors import AgentError, ValidationError
-from coach.ports import Interviewer, RepoLibrary
+from coach.ports import Interviewer, ModelAccount, RepoLibrary
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -41,12 +42,14 @@ class RoomServer(ThreadingHTTPServer):
         room_dir: Path,
         interviewer: Interviewer,
         repos: RepoLibrary,
+        account: ModelAccount,
         port: int = DEFAULT_PORT,
     ) -> None:
         """Listen on this computer only, with a fresh secret for the page."""
         self.room_dir = room_dir
         self.interviewer = interviewer
         self.repos = repos
+        self.account = account
         self.token = secrets.token_urlsafe(32)
         super().__init__((HOST, port), _RoomHandler)
 
@@ -60,6 +63,9 @@ class _RoomHandler(BaseHTTPRequestHandler):
     server: RoomServer
 
     def do_GET(self) -> None:
+        if self.path in {"/api/models", "/api/limits"}:
+            self._report_account()
+            return
         page = _PAGES.get(self.path)
         if not self._has_local_host() or page is None:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
@@ -73,6 +79,22 @@ class _RoomHandler(BaseHTTPRequestHandler):
         body = text.replace(TOKEN_PLACEHOLDER, self.server.token).encode()
         self._send(HTTPStatus.OK, content_type, body)
 
+    def _report_account(self) -> None:
+        if not self._is_from_our_page():
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": "Reload the page and try again."})
+            return
+        payload: dict[str, object]
+        try:
+            if self.path == "/api/models":
+                models = [asdict(model) for model in self.server.account.models()]
+                payload = {"models": models, "selected": self.server.interviewer.model}
+            else:
+                payload = {"limits": [asdict(limit) for limit in self.server.account.limits()]}
+        except AgentError as exc:
+            self._send_json(HTTPStatus.BAD_GATEWAY, {"error": exc.message})
+            return
+        self._send_json(HTTPStatus.OK, payload)
+
     def do_POST(self) -> None:
         if not self._is_from_our_page():
             self.close_connection = True
@@ -82,6 +104,8 @@ class _RoomHandler(BaseHTTPRequestHandler):
             self._reset()
         elif self.path == "/api/message":
             self._answer_message()
+        elif self.path == "/api/model":
+            self._change_model()
         elif self.path == "/api/repo":
             self._copy_repo()
         else:
@@ -94,6 +118,14 @@ class _RoomHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_GATEWAY, {"error": exc.message})
             return
         self._send_json(HTTPStatus.OK, {"ok": True})
+
+    def _change_model(self) -> None:
+        try:
+            self.server.interviewer.use_model(self._read_text() or "")
+        except AgentError as exc:
+            self._send_json(HTTPStatus.BAD_GATEWAY, {"error": exc.message})
+            return
+        self._send_json(HTTPStatus.OK, {"selected": self.server.interviewer.model})
 
     def _copy_repo(self) -> None:
         source = self._read_text()
@@ -117,7 +149,7 @@ class _RoomHandler(BaseHTTPRequestHandler):
         except AgentError as exc:
             self._send_json(HTTPStatus.BAD_GATEWAY, {"error": exc.message})
             return
-        self._send_json(HTTPStatus.OK, {"reply": reply})
+        self._send_json(HTTPStatus.OK, {"reply": reply.text, "total_tokens": reply.total_tokens})
 
     def _read_text(self) -> str | None:
         length = self.headers.get("Content-Length", "")

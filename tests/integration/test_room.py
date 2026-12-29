@@ -14,9 +14,10 @@ from pathlib import Path
 import pytest
 
 from coach import cli
-from coach.adapters.agy import AgyInterviewer
+from coach.adapters.agy import AgyAccount, AgyInterviewer
 from coach.adapters.repos import GitRepoLibrary
 from coach.domain.errors import AgentError, ValidationError
+from coach.ports import ModelOption, Reply, UsageLimit
 from coach.room import HOST, MAX_BODY_BYTES, TOKEN_HEADER, RoomServer
 
 GIT = shutil.which("git") or "git"
@@ -26,6 +27,7 @@ FAKE_AGY = """
 import json, sys, time
 print(json.dumps({"event": "init"}), flush=True)
 resumed = sys.argv[sys.argv.index("--conversation") + 1] if "--conversation" in sys.argv else "none"
+earlier = 0 if resumed == "none" else 200
 for count, line in enumerate(sys.stdin, start=1):
     text = json.loads(line)["message"]["content"]
     if text == "crash":
@@ -38,6 +40,7 @@ for count, line in enumerate(sys.stdin, start=1):
         "conversation_id": "c1",
         "status": "ERROR" if failed else "SUCCESS",
         "error": "model busy",
+        "usage": {"total_tokens": earlier + count * 100},
         "response": "" if text == "silent" else f"{text}|turn {count}|resumed {resumed}\\n",
     }}), flush=True)
 """
@@ -56,13 +59,13 @@ def agy(tmp_path: Path) -> Iterator[AgyInterviewer]:
 
 def test_conversation_continues_and_resumes_after_a_crash(agy: AgyInterviewer) -> None:
     agy.start()
-    assert agy.ask("h\u00e9llo") == "h\u00e9llo|turn 1|resumed none"
-    assert agy.ask("again") == "again|turn 2|resumed none"
+    assert agy.ask("h\u00e9llo").text == "h\u00e9llo|turn 1|resumed none"
+    assert agy.ask("again").text == "again|turn 2|resumed none"
     with pytest.raises(AgentError, match="quota reached"):
         agy.ask("crash")
-    assert agy.ask("back") == "back|turn 1|resumed c1"
+    assert agy.ask("back").text == "back|turn 1|resumed c1"
     agy.reset()
-    assert agy.ask("new") == "new|turn 1|resumed none"
+    assert agy.ask("new").text == "new|turn 1|resumed none"
 
 
 def test_failed_and_empty_replies_raise(agy: AgyInterviewer) -> None:
@@ -111,21 +114,41 @@ class _FakeInterviewer:
     def __init__(self) -> None:
         self.asked: list[str] = []
         self.resets = 0
+        self.current_model = "m-low"
 
-    def ask(self, text: str) -> str:
+    @property
+    def model(self) -> str:
+        return self.current_model
+
+    def use_model(self, model: str) -> None:
+        if not model:
+            raise AgentError("Choose a model from the list.")
+        self.current_model = model
+
+    def ask(self, text: str) -> Reply:
         self.asked.append(text)
         if text == "fail":
             raise AgentError("model busy")
-        return f"You said {text}"
+        return Reply(text=f"You said {text}", total_tokens=42)
 
     def reset(self) -> None:
         self.resets += 1
 
 
+class _FakeAccount:
+    def models(self) -> tuple[ModelOption, ...]:
+        return (ModelOption(id="m-low", label="M (Low)"),)
+
+    def limits(self) -> tuple[UsageLimit, ...]:
+        raise AgentError("Antigravity did not report your limits.")
+
+
 @pytest.fixture
 def room(tmp_path: Path) -> Iterator[tuple[RoomServer, _FakeInterviewer]]:
     interviewer = _FakeInterviewer()
-    with RoomServer(ROOM_DIR, interviewer, GitRepoLibrary(tmp_path / "repos"), port=0) as server:
+    with RoomServer(
+        ROOM_DIR, interviewer, GitRepoLibrary(tmp_path / "repos"), _FakeAccount(), port=0
+    ) as server:
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
         thread.start()
         yield server, interviewer
@@ -168,7 +191,7 @@ def test_messages_reach_the_interviewer(room: tuple[RoomServer, _FakeInterviewer
     server, interviewer = room
     headers = {TOKEN_HEADER: server.token, "Origin": server.url.rstrip("/")}
     status, body, _ = _call(server, "POST", "/api/message", '{"text": " hi "}', headers)
-    assert (status, json.loads(body)) == (200, {"reply": "You said hi"})
+    assert (status, json.loads(body)) == (200, {"reply": "You said hi", "total_tokens": 42})
     status, body, _ = _call(server, "POST", "/api/message", '{"text": "fail"}', headers)
     assert (status, json.loads(body)) == (502, {"error": "model busy"})
     assert _call(server, "POST", "/api/reset", "{}", headers)[0] == 200
@@ -293,3 +316,62 @@ def test_closing_the_room_also_stops_agy(tmp_path: Path, closing: signal.Signals
             process.kill()
     with pytest.raises(ProcessLookupError):
         os.kill(int(pid_file.read_text(encoding="utf-8")), 0)
+
+
+def test_changing_model_keeps_the_conversation_and_token_total(agy: AgyInterviewer) -> None:
+    assert agy.ask("one").total_tokens == 100
+    assert agy.ask("two").total_tokens == 200
+    agy.use_model("other-model")
+    assert agy.model == "other-model"
+    reply = agy.ask("three")
+    assert reply == Reply(text="three|turn 1|resumed c1", total_tokens=300)
+    agy.reset()
+    assert agy.ask("four").total_tokens == 100
+    with pytest.raises(AgentError, match="Choose a model"):
+        agy.use_model("--dangerously-skip-permissions")
+
+
+def test_account_reads_models_and_limits(tmp_path: Path) -> None:
+    script = tmp_path / "fake_agy.py"
+    script.write_text(
+        """
+import json, sys
+if sys.argv[1] == "models":
+    print("Fetching available models...\\nm-low\\tM (Low)\\n")
+else:
+    print(json.dumps({"command": {"data": {"groups": [{"description": "Models: M", "buckets": [
+        {"window": "5h", "remaining_fraction": 0.869, "reset_time": "2026-01-01T00:00:00Z"},
+        {"window": "weekly", "remaining_fraction": 1},
+    ]}]}}}))
+""",
+        encoding="utf-8",
+    )
+    account = AgyAccount(tmp_path, command=(sys.executable, "-I", str(script)))
+    assert account.models() == (ModelOption(id="m-low", label="M (Low)"),)
+    assert account.limits() == (
+        UsageLimit(
+            models="Models: M", window="5h", remaining_percent=86, resets_at="2026-01-01T00:00:00Z"
+        ),
+        UsageLimit(models="Models: M", window="weekly", remaining_percent=100, resets_at=None),
+    )
+    script.write_text("print('{}')", encoding="utf-8")
+    with pytest.raises(AgentError, match="did not report"):
+        account.limits()
+    with pytest.raises(AgentError, match="Could not read"):
+        AgyAccount(tmp_path, command=("no-such-agy",)).models()
+
+
+def test_room_reports_models_and_changes_them(room: tuple[RoomServer, _FakeInterviewer]) -> None:
+    server, interviewer = room
+    headers = {TOKEN_HEADER: server.token}
+    status, body, _ = _call(server, "GET", "/api/models", headers=headers)
+    assert status == 200
+    assert json.loads(body) == {
+        "models": [{"id": "m-low", "label": "M (Low)"}],
+        "selected": "m-low",
+    }
+    assert _call(server, "GET", "/api/limits", headers=headers)[0] == 502
+    assert _call(server, "GET", "/api/models")[0] == 403
+    assert _call(server, "POST", "/api/model", '{"text": "m-high"}', headers)[0] == 200
+    assert interviewer.model == "m-high"
+    assert _call(server, "POST", "/api/model", "{}", headers)[0] == 502

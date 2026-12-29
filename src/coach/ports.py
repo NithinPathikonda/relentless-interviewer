@@ -1,6 +1,7 @@
 """Port protocols defining the boundary between services and adapters."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from types import TracebackType
@@ -133,10 +134,57 @@ class MaterialsReader(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Reply:
+    """What the interviewer said, and the tokens the whole conversation has used."""
+
+    text: str
+    total_tokens: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelOption:
+    """A model the user's plan offers."""
+
+    id: str
+    label: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsageLimit:
+    """How much of one plan limit is left. Models in the same group share it."""
+
+    models: str
+    window: str
+    remaining_percent: int
+    resets_at: str | None
+
+
+class ModelAccount(Protocol):
+    """Reports the models and limits of the user's plan."""
+
+    def models(self) -> tuple[ModelOption, ...]:
+        """List the models that can be selected."""
+        ...
+
+    def limits(self) -> tuple[UsageLimit, ...]:
+        """Return what is left of each limit now."""
+        ...
+
+
 class Interviewer(Protocol):
     """Holds one interview conversation."""
 
-    def ask(self, text: str) -> str:
+    @property
+    def model(self) -> str:
+        """Id of the model in use."""
+        ...
+
+    def use_model(self, model: str) -> None:
+        """Switch model and keep the conversation."""
+        ...
+
+    def ask(self, text: str) -> Reply:
         """Send what the user said and return the interviewer's reply."""
         ...
 

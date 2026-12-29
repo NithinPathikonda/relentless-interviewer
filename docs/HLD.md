@@ -37,6 +37,9 @@ flowchart LR
 7. **Repositories come first, as private copies.** Questions about your own code show real understanding better than general ones. Working on a copy means an interview can never change the original. The knowledge base adds at most one relevant question per repository session.
 8. **Saving a report is one operation.** The report and its weak spots are stored together. Sending the same report again changes nothing.
 
+## Models and limits
+The page shows the model, the tokens used by this interview, and what is left of the plan's 5-hour and weekly limits. The user can change model at any time and the conversation continues. The default is a low thinking level, because pauses matter more in speech.
+
 ## What makes it a better interviewer
 | Feature | How it works | Owner |
 |---|---|---|

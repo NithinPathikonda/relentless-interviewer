@@ -13,7 +13,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import NoReturn
 
-from coach.adapters.agy import AgyInterviewer
+from coach.adapters.agy import AgyAccount, AgyInterviewer
 from coach.adapters.markdown import MarkdownReportWriter, MarkdownWeakSpotWriter
 from coach.adapters.repos import GitRepoLibrary
 from coach.adapters.runner import DEFAULT_TIMEOUT_SECONDS, run_solution
@@ -490,7 +490,7 @@ def _cmd_room(args: argparse.Namespace, home: Path) -> int:
         signal.signal(closing, signal.default_int_handler)
     interviewer = AgyInterviewer(home)
     try:
-        server = RoomServer(home / "room", interviewer, _repo_library(home), port)
+        server = RoomServer(home / "room", interviewer, _repo_library(home), AgyAccount(home), port)
     except OSError as exc:
         raise AgentError(
             f"Could not open port {port}: {exc.strerror}. "
