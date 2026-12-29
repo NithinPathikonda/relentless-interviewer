@@ -32,6 +32,22 @@ flowchart LR
 4. **Standard library only at runtime.** Nothing to update or break.
 5. **Saving a report is one operation.** The report and its weak spots are stored together. Sending the same report again changes nothing.
 
+## What makes it a better interviewer
+| Feature | How it works | Owner |
+|---|---|---|
+| Adaptive difficulty | Starts at a level from 1 to 5 based on recent scores, then moves up or down during the session | `coach` suggests, `agy` adjusts |
+| No repeated questions | Recent questions are supplied at the start and avoided | `coach` |
+| Deeper follow-ups | Clarify, justify, edge case, scale or change, failure. It stops where the answer breaks | Skills |
+| Scores you can compare | Each track has fixed scoring areas, and every score needs a quote or fact as evidence | Skills and `coach` |
+| Confidence check | Sometimes asks how sure you are before moving on. Confident mistakes are treated as more serious | Skills |
+| Real understanding | A returning weak spot is tested with a new scenario, not the old wording | Skills |
+
+## Speed
+Pauses ruin a spoken interview, so work is kept away from the conversation:
+- No tool calls between a question and its follow-up, except to read or run code.
+- One track guide and at most two problem files are opened per session.
+- `coach brief` returns only what the interviewer needs, in under 300 ms with 1,000 weak spots.
+
 ## Session flow
 ```mermaid
 sequenceDiagram
@@ -40,7 +56,7 @@ sequenceDiagram
     participant C as coach
     U->>A: Start a strict SDE interview
     A->>C: brief --track sde
-    C-->>A: due weak spots, profile, materials
+    C-->>A: due weak spots, suggested level, recent questions
     loop each question
         A->>U: one question
         U->>A: answer
