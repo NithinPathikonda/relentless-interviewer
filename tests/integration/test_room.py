@@ -183,6 +183,8 @@ def test_page_is_served_with_its_token_and_nothing_else_is_readable(
     assert "script-src 'self'" in policy
     assert _call(server, "GET", "/room.js")[0] == 200
     assert _call(server, "GET", "/room.css")[0] == 200
+    assert _call(server, "GET", "/icon.svg")[0] == 200
+    assert "img-src 'self'" in policy
     assert _call(server, "GET", "/../pyproject.toml")[0] == 404
     assert _call(server, "GET", "/", headers={"Host": "evil.example"})[0] == 404
 
