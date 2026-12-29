@@ -563,12 +563,29 @@
     return request(path, { method: "POST", body: JSON.stringify(body) });
   }
 
+  function modelFamily(label) {
+    return label.replace(/ \([^()]*\)$/, "");
+  }
+
+  function groupModels(models) {
+    // Lowest thinking level first, because it replies fastest.
+    const levels = ["Low", "Medium", "High", "XHigh"];
+    const level = (model) => levels.findIndex((name) => model.label.endsWith(`(${name})`));
+    return [...Map.groupBy(models, (model) => modelFamily(model.label))].map(([family, members]) => {
+      const group = document.createElement("optgroup");
+      group.label = family;
+      members.sort((a, b) => level(a) - level(b));
+      group.append(...members.map((model) => new Option(model.label, model.id)));
+      return group;
+    });
+  }
+
   function showLimits() {
     if (limits === null || modelEl.options[0]?.text === "Loading models") {
       return;
     }
     // Labels look like "Gemini Neon (Low)"; each limit names the model families it covers.
-    const family = (modelEl.selectedOptions[0]?.text || "").replace(/ \([^()]*\)$/, "");
+    const family = modelFamily(modelEl.selectedOptions[0]?.text || "");
     for (const [name, element] of Object.entries(limitEls)) {
       const limit = limits.find((item) => item.window === name && family && item.models.includes(family));
       if (!limit) {
@@ -606,7 +623,7 @@
 
   async function loadModels() {
     const { models, selected } = await request("/api/models");
-    modelEl.replaceChildren(...models.map((model) => new Option(model.label, model.id)));
+    modelEl.replaceChildren(...groupModels(models));
     modelEl.value = selected;
     const saved = window.localStorage.getItem("model");
     if (saved && saved !== selected && models.some((model) => model.id === saved)) {
