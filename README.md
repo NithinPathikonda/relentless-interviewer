@@ -24,7 +24,7 @@ Drop files you want to be interviewed on into `materials/` (kept private and ign
 
 ## Model and usage
 
-The row under the camera shows the tokens this interview has used, and how much of your 5-hour and weekly limits is left. Choose another model there at any time; the interview continues. **Low** models reply fastest. Gemini models share one limit, and Claude models have a separate one.
+The row under the camera shows the tokens this interview has used, and how much of your 5-hour and weekly limits is left. Choose another model there at any time; the interview continues. The default is **Gemini Helium (Low)**, the fastest in our test. **Low** models reply fastest. Gemini models share one limit, and Claude models have a separate one.
 
 ## Interviews on your repositories
 
