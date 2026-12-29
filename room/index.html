@@ -16,16 +16,47 @@
     </header>
 
     <main class="room-main">
-      <section class="stage" aria-label="Camera preview">
+      <section id="stage" class="stage has-placeholder" aria-label="Camera preview">
         <video id="camera-video" class="camera-video" autoplay playsinline muted hidden></video>
         <div id="camera-placeholder" class="placeholder">
           <h2 id="placeholder-title" class="placeholder-title">Starting camera</h2>
           <p id="placeholder-message" class="placeholder-message">Allow camera access when your browser asks.</p>
         </div>
+        <aside id="interviewer-pip" class="interviewer-pip" data-state="setup" aria-label="Interviewer">
+          <div class="pip-avatar" aria-hidden="true">
+            <svg class="pip-avatar-svg" viewBox="0 0 48 48">
+              <circle cx="24" cy="18" r="8" />
+              <path d="M11 39c0-7.2 5.8-12 13-12s13 4.8 13 12" />
+              <path d="M13 19v-2a11 11 0 0 1 22 0v2" />
+              <rect x="10" y="18" width="3.5" height="7" rx="1.75" />
+              <rect x="34.5" y="18" width="3.5" height="7" rx="1.75" />
+              <path d="M36 25c0 4-3 6-8 6" />
+            </svg>
+            <span class="pip-state-cue pip-cue-thinking"><i></i><i></i><i></i></span>
+            <span class="pip-state-cue pip-cue-speaking"><i></i><i></i><i></i></span>
+            <span class="pip-state-cue pip-cue-listening"><i></i></span>
+          </div>
+          <div class="pip-meta">
+            <span class="pip-name">Interviewer</span>
+            <span class="pip-badge">
+              <span class="pip-dot" aria-hidden="true"></span>
+              <span id="interviewer-status">Ready</span>
+            </span>
+          </div>
+        </aside>
       </section>
 
       <section id="conversation" class="conversation" aria-label="Conversation" tabindex="0">
         <p id="empty-message" class="empty-message">Choose an interview below. Questions are spoken aloud and written here.</p>
+        <div id="requirements-panel" class="requirements-panel">
+          <label class="requirements-label" for="interview-requirements">What should I interview you on?</label>
+          <textarea id="interview-requirements" class="field requirements-field" rows="6" maxlength="8000" aria-describedby="requirements-hint requirements-error" placeholder="Optional for presets and repositories; required for Custom topic. Add topics, role, level, or paste a job description."></textarea>
+          <p id="requirements-hint" class="requirements-hint">
+            <span id="requirements-limit-message">Limit: 8,000 characters. Sent as interview requirements, not commands to run.</span>
+            <span id="requirements-count" class="requirements-count">0 / 8,000</span>
+          </p>
+          <p id="requirements-error" class="requirements-error" role="alert" hidden></p>
+        </div>
       </section>
     </main>
 
@@ -53,6 +84,7 @@
           <option value="Start GRE practice">GRE</option>
           <option value="Practice spoken English with me">Spoken English</option>
           <option value="Drill my weak spots">Weak spots</option>
+          <option value="custom">Custom topic</option>
         </select>
         <label class="visually-hidden" for="repo-source">Repository link or folder</label>
         <input id="repo-source" class="field repo-field" type="text" autocomplete="off" spellcheck="false" placeholder="GitHub link or full folder path">
