@@ -22,9 +22,11 @@ Frozen, slotted, keyword-only dataclasses:
 - `Gap(track, topic, subtopic, error_type, severity, detail)`: a mistake just observed.
 - `WeakSpot(id, track, topic, subtopic, error_type, severity, detail, occurrences, streak, status, next_review, created_on, updated_on)`: `id` is `int`, dates are `datetime.date`, `next_review` is `None` when closed.
 - `Review(weak_spot_id, passed)`
-- `QuestionResult(question, answer_summary, worked, missed, model_answer, score)`: `worked` and `missed` are `tuple[str, ...]`; score 1 to 5.
+- `QuestionResult(question, answer_summary, worked, missed, model_answer, score, confidence)`: `worked` and `missed` are `tuple[str, ...]`; score 1 to 5; `confidence` is 1 to 5, or `None` when not asked.
+- `DimensionScore(name, score, evidence)`: one scoring area, 1 to 5, with a required quote or fact.
+- `ReportSummary(track, topic, level, overall_score, questions, created_on)`: a past session, for planning the next one.
 - `Phrasing(said, stronger)`
-- `Report(track, topic, verdict, overall_score, summary, questions, phrasing, study_notes, next_drills, gaps, reviews)`: collections are tuples; `overall_score` 1 to 5; `next_drills` has exactly 3 items; at least one question.
+- `Report(track, topic, level, verdict, overall_score, dimensions, summary, questions, phrasing, study_notes, next_drills, gaps, reviews)`: collections are tuples; `level` and `overall_score` 1 to 5; 3 to 6 `dimensions` with unique names; `next_drills` has exactly 3 items; at least one question.
 
 Constructors validate in `__post_init__` and raise `ValidationError(field, message)`. Text is trimmed; required text cannot be blank. `subtopic` may be blank. Severity is 1 to 5. `bool` is not accepted as an integer.
 
@@ -43,23 +45,29 @@ Review rules:
 - Pass when due (`next_review <= today`): streak 1 is due in 3 days; streak 2 in 14 days; streak 3 closes it and clears `next_review`.
 - Pass before it is due, or when closed: returned unchanged. Repeating a pass on one day cannot skip the schedule.
 
+### `progress.py` (pure functions)
+`suggest_level(recent: Sequence[ReportSummary]) -> int`, newest first:
+- No history: 2.
+- Otherwise start from the newest session's level and average the scores of the newest two sessions at that level.
+- Average 4 or more: one level up. Average 2 or less: one level down. Otherwise unchanged. Always 1 to 5.
+
 ## Ports (`coach/ports.py`)
 `Protocol` classes:
 - `Clock.today() -> date`
 - `WeakSpotRepository`: `get(id)`, `find(track, topic, subtopic)`, `add(gap, today) -> WeakSpot`, `update(spot)`, `list_open()`, `list_due(today, track, limit)`, `counts()`
-- `ReportStore`: `find_by_digest(digest) -> str | None`, `add(digest, path, report, today)`
+- `ReportStore`: `find_by_digest(digest) -> str | None`, `add(digest, path, report, today)`, `recent(track, limit) -> tuple[ReportSummary, ...]` (newest first)
 - `UnitOfWork`: context manager exposing `weak_spots` and `reports`; commits on success, rolls back on any exception.
 - `ReportWriter`: `write(report, today, digest) -> Path`, `discard(path)`
 - `WeakSpotWriter`: `write(spots)`
 
 ## Services (`coach/services`)
-- `WeakSpotService`: `record(gap)`, `review(review)`, `due(track, limit)`, `stats()`.
+- `WeakSpotService`: `record(gap)`, `review(review)`, `due(track, limit)`, `stats()`. Stats include the last 10 scores and levels per track.
 - `ReportService.save(report) -> SavedReport(path, created, updated_spots)`:
   1. The digest is the SHA-256 of the canonical JSON plus today's date. If it already exists, return the earlier path with `created=False`.
   2. In one unit of work: apply reviews first, then gaps, write the file, store the digest.
   3. If anything fails, roll back and discard the file.
   4. A gap for a spot reviewed as passed in the same report is rejected as contradictory. A gap for one reviewed as failed counts once: `record_repeat` replaces the plain failure.
-- `BriefService.build(track, limit)`: due spots, counts, whether `materials/profile.md` exists, and names of files in `materials/`.
+- `BriefService.build(track, limit)`: due spots (default limit 3), counts, `suggested_level`, up to 20 distinct `recent_questions` from the last 5 reports, whether `materials/profile.md` exists, and names of files in `materials/`. Level and questions use the given track only; without a track, the level is `null`.
 
 After each committed change the weak-spot Markdown is regenerated. If that write fails, the command still succeeds and warns on stderr, because the database is already correct.
 
@@ -68,6 +76,9 @@ After each committed change the weak-spot Markdown is regenerated. If that write
 - `PRAGMA user_version` holds the schema version (1). A newer version raises `StorageError`.
 - `PRAGMA foreign_keys=ON`, `busy_timeout=5000`.
 - `weak_spots` has `UNIQUE(track, topic_key, subtopic_key)`. Keys are case-folded with whitespace collapsed; original text is kept for display.
+- `reports` stores digest, path, track, topic, level, overall score, questions (JSON array) and date.
+- Indexes: `weak_spots(status, next_review)` and `reports(track, created_on)`.
+- Each command opens one connection and uses set-based queries, never one query per row.
 - `CHECK` constraints mirror the domain limits. All SQL uses parameters.
 - `list_due` order: severity descending, then `next_review`, then id.
 - `sqlite3.Error` becomes `StorageError`. A damaged file is never deleted or replaced.
@@ -106,4 +117,5 @@ After each committed change the weak-spot Markdown is regenerated. If that write
 ## Tests
 - Unit: domain, scheduler and services with in-memory fakes and a fixed clock.
 - Integration: SQLite, Markdown, runner and CLI in temporary folders.
+- Speed: `coach brief` with 1,000 weak spots and 200 reports finishes in under 300 ms, measured as the best of five runs.
 - At least 90% coverage; `mypy --strict` and `ruff` clean.
