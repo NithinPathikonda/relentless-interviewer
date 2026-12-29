@@ -47,18 +47,34 @@
       </section>
 
       <section id="conversation" class="conversation" aria-label="Conversation" tabindex="0">
-        <p id="empty-message" class="empty-message">Choose an interview below. Questions are spoken aloud and written here.</p>
+        <p id="empty-message" class="empty-message">Type a topic, or choose an interview below, then select Start interview. Your microphone turns on after the first question.</p>
         <div id="requirements-panel" class="requirements-panel">
           <label class="requirements-label" for="interview-requirements">What should I interview you on?</label>
-          <textarea id="interview-requirements" class="field requirements-field" rows="6" maxlength="8000" aria-describedby="requirements-hint requirements-error" placeholder="Optional for presets and repositories; required for Custom topic. Add topics, role, level, or paste a job description."></textarea>
+          <textarea id="interview-requirements" class="field requirements-field" rows="6" maxlength="8000" aria-describedby="requirements-hint requirements-error" placeholder="For example: data structures and algorithms, medium level. You can also paste a job description."></textarea>
           <p id="requirements-hint" class="requirements-hint">
             <span id="requirements-limit-message">Limit: 8,000 characters. Sent as interview requirements, not commands to run.</span>
             <span id="requirements-count" class="requirements-count">0 / 8,000</span>
           </p>
           <p id="requirements-error" class="requirements-error" role="alert" hidden></p>
+          <div id="voice-row" class="voice-row" hidden>
+            <label class="requirements-label" for="voice">Interviewer's voice</label>
+            <div class="voice-controls">
+              <select id="voice" class="field"></select>
+              <button type="button" id="voice-test" class="btn">Test voice</button>
+            </div>
+          </div>
         </div>
       </section>
     </main>
+
+    <section class="usage" aria-label="Model and usage">
+      <label class="usage-item" for="model">Model
+        <select id="model" class="field" disabled><option value="">Loading models</option></select>
+      </label>
+      <p class="usage-item">This interview <strong id="tokens">0 tokens</strong></p>
+      <p class="usage-item">5-hour limit <strong id="limit-5h">Checking</strong></p>
+      <p class="usage-item">Weekly limit <strong id="limit-weekly">Checking</strong></p>
+    </section>
 
     <form id="answer-form" class="answer-form" hidden>
       <label class="visually-hidden" for="answer">Your answer</label>

@@ -22,6 +22,10 @@ Drop files you want to be interviewed on into `materials/` (kept private and ign
 - `materials/profile.md` — your target role, level, companies, and focus areas.
 - Resumes, notes, PDFs, or job descriptions you want questions pulled from.
 
+## Model and usage
+
+The row under the camera shows the tokens this interview has used, and how much of your 5-hour and weekly limits is left. Choose another model there at any time; the interview continues. **Low** models reply fastest. Gemini models share one limit, and Claude models have a separate one.
+
 ## Interviews on your repositories
 
 The interviewer reads your code, asks why it works the way it does, and checks your answers against the real files. Weak spots are tracked per repository, so the next session starts where you struggled.
