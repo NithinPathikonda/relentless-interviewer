@@ -1,0 +1,133 @@
+"""Port protocols defining the boundary between services and adapters."""
+
+from collections.abc import Sequence
+from datetime import date
+from pathlib import Path
+from types import TracebackType
+from typing import Protocol, Self
+
+from coach.domain.models import Gap, Report, ReportSummary, Track, WeakSpot, WeakSpotCounts
+
+
+class Clock(Protocol):
+    """Provides the current calendar date for scheduling and timestamps."""
+
+    def today(self) -> date:
+        """Return today's local date."""
+        ...
+
+
+class WeakSpotRepository(Protocol):
+    """Persistence interface for weak spots."""
+
+    def get(self, weak_spot_id: int) -> WeakSpot | None:
+        """Fetch one weak spot by its numeric identifier."""
+        ...
+
+    def find(self, track: Track, topic: str, subtopic: str) -> WeakSpot | None:
+        """Find a weak spot matching track and normalized topic/subtopic."""
+        ...
+
+    def add(self, gap: Gap, today: date) -> WeakSpot:
+        """Insert a new weak spot for `gap` and return it with its assigned id."""
+        ...
+
+    def update(self, spot: WeakSpot) -> None:
+        """Persist updated state for an existing weak spot."""
+        ...
+
+    def list_open(self) -> tuple[WeakSpot, ...]:
+        """Return all open weak spots for summary rendering."""
+        ...
+
+    def list_due(
+        self,
+        today: date,
+        track: Track | None = None,
+        limit: int | None = None,
+    ) -> tuple[WeakSpot, ...]:
+        """Return open weak spots due on or before `today`, ordered by priority."""
+        ...
+
+    def counts(self) -> WeakSpotCounts:
+        """Return total and per-track open/closed weak-spot counts."""
+        ...
+
+
+class ReportStore(Protocol):
+    """Persistence interface for saved session reports and deduplication digests."""
+
+    def find_by_digest(self, digest: str) -> str | None:
+        """Return the previously saved report path if `digest` already exists."""
+        ...
+
+    def add(self, digest: str, path: str, report: Report, today: date) -> None:
+        """Record a newly saved report and its digest."""
+        ...
+
+    def recent(
+        self,
+        track: Track | None = None,
+        limit: int = 10,
+    ) -> tuple[ReportSummary, ...]:
+        """Return recent report summaries ordered newest first."""
+        ...
+
+
+class UnitOfWork(Protocol):
+    """Transactional context manager coordinating weak-spot and report stores."""
+
+    @property
+    def weak_spots(self) -> WeakSpotRepository:
+        """Repository for weak spots within the active transaction."""
+        ...
+
+    @property
+    def reports(self) -> ReportStore:
+        """Store for session reports within the active transaction."""
+        ...
+
+    def __enter__(self) -> Self:
+        """Begin a transaction and return the unit of work."""
+        ...
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        """Commit on normal exit or roll back when an exception occurred."""
+        ...
+
+
+class ReportWriter(Protocol):
+    """Writes and cleans up rendered session report files."""
+
+    def write(self, report: Report, today: date, digest: str) -> Path:
+        """Render and atomically write a report file, returning its path."""
+        ...
+
+    def discard(self, path: Path) -> None:
+        """Remove a written report file when a transaction rolls back."""
+        ...
+
+
+class WeakSpotWriter(Protocol):
+    """Renders the human-readable open weak-spots Markdown view."""
+
+    def write(self, spots: Sequence[WeakSpot]) -> None:
+        """Atomically overwrite the weak-spots Markdown summary."""
+        ...
+
+
+class MaterialsReader(Protocol):
+    """Inspects the user's materials directory for session briefs."""
+
+    def has_profile(self) -> bool:
+        """Return whether `materials/profile.md` exists."""
+        ...
+
+    def list_files(self) -> tuple[str, ...]:
+        """Return sorted names of files inside `materials/`."""
+        ...
