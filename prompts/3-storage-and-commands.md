@@ -1,0 +1,11 @@
+# Step 3: storage and commands
+
+You are implementing part of this project. First read docs/HLD.md, docs/LLD.md and pyproject.toml; they are the specification. Follow them exactly and do not edit them. Edit only the files your task lists. Do not commit, install packages, use the network, or touch anything outside this folder.
+Standards: Python 3.15 idioms, full type hints, small functions, concise docstrings on public APIs (explain why, not the obvious), no dead code, no TODOs, no blanket excepts, no `# type: ignore` or `# noqa` unless truly unavoidable with a reason.
+Run tools directly from .venv/bin (for example `.venv/bin/ruff check src tests`, `.venv/bin/ruff format`, `.venv/bin/mypy`, `.venv/bin/pytest`), limited to your own files. Finish only when they pass. If the specification is ambiguous or wrong, choose the simplest reading and say so in your final message. End with a short list of files written and check results.
+
+TASK:
+Storage and CLI. Steps 1 and 2 are done; read their code first and reuse it. Write src/coach/adapters/sqlite.py, src/coach/adapters/markdown.py, src/coach/cli.py, tests/integration/test_sqlite.py, tests/integration/test_markdown.py, tests/integration/test_cli.py, and README.md. You may make small fixes to earlier files if a check proves they are wrong; say which.
+Decode the JSON draft strictly by hand (no third-party library), reporting the exact field path on errors. Tests must use temporary folders through COACH_HOME, never the real data/ or reports/. Cover: damaged database left untouched, newer schema version, repeated weak spot with different case and spacing, rollback when the report file cannot be written, the same report sent twice, unknown and missing fields, wrong types including booleans as integers, topic names such as "../../x", every exit code, stdin input, and a weak-spot Markdown failure that only warns.
+README.md is for the owner, a learner and not necessarily a developer: how to start (./start.sh, F6, what to say), what to put in materials/, how weak spots come back, where reports are, limits (Antigravity quota, voice goes to Google, approximate filler-word counts), fixes for common problems, then a short developer section with the check commands. Under 100 lines.
+At the end run all checks on the whole project: ruff check, ruff format --check, mypy, and pytest --cov=coach.
