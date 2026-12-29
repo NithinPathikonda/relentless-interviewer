@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="room-token" content="__ROOM_TOKEN__">
   <title>Interview Room</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/room.css">
   <script src="/room.js" defer></script>
 </head>
@@ -12,6 +13,12 @@
   <div class="room">
     <header class="room-header">
       <div class="header-brand">
+        <svg class="brand-icon" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="16" class="brand-icon-bg"/>
+          <rect x="24" y="14" width="16" height="24" rx="8" class="brand-icon-stroke"/>
+          <path d="M16 31a16 16 0 0 0 32 0M32 47v6M24 53h16" class="brand-icon-stroke"/>
+          <circle cx="49" cy="15" r="4.5" class="brand-icon-dot"/>
+        </svg>
         <h1 class="room-title">Interview Room</h1>
         <p class="privacy-note">Video stays on this computer. Chrome and Antigravity send your speech and answers to Google.</p>
       </div>
