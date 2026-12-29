@@ -1,16 +1,100 @@
 (() => {
   "use strict";
 
+  // DOM references
+  const modeStudioBtn = document.getElementById("mode-studio-btn");
+  const modeArenaBtn = document.getElementById("mode-arena-btn");
+  const soundToggleBtn = document.getElementById("sound-toggle");
+  const hudStateEl = document.getElementById("hud-state");
+  const hudTimerEl = document.getElementById("hud-timer");
+  const hudTurnsEl = document.getElementById("hud-turns");
+  const hudStreakEl = document.getElementById("hud-streak");
+  const hudClearedEl = document.getElementById("hud-cleared");
+  const hudProgressEl = document.getElementById("hud-progress");
+  const arenaCanvasEl = document.getElementById("arena-canvas");
+
   const stageEl = document.getElementById("stage");
+  const swapStageBtn = document.getElementById("swap-stage-btn");
+  const pipPopoutBtn = document.getElementById("pip-popout-btn");
+  const pipCanvasEl = document.getElementById("pip-canvas");
+  const pipVideoEl = document.getElementById("pip-video");
+
   const videoEl = document.getElementById("camera-video");
   const placeholderEl = document.getElementById("camera-placeholder");
   const placeholderTitleEl = document.getElementById("placeholder-title");
   const placeholderMessageEl = document.getElementById("placeholder-message");
   const interviewerPipEl = document.getElementById("interviewer-pip");
   const interviewerStatusEl = document.getElementById("interviewer-status");
+
+  const liveCaptionBarEl = document.getElementById("live-caption-bar");
+  const micWaveLiveEl = document.getElementById("mic-wave-live");
+  const captionFinalEl = document.getElementById("caption-final");
+  const captionInterimEl = document.getElementById("caption-interim");
+
+  const usagePopoverBtn = document.getElementById("usage-popover-btn");
+  const usagePopoverEl = document.getElementById("usage-popover");
+  const usageSummaryModelEl = document.getElementById("usage-summary-model");
+  const usageSummaryTokensEl = document.getElementById("usage-summary-tokens");
+  const usageLimitDotEl = document.getElementById("usage-limit-dot");
+  const modelEl = document.getElementById("model");
+  const tokensEl = document.getElementById("tokens");
+  const limitEls = {
+    "5h": document.getElementById("limit-5h"),
+    weekly: document.getElementById("limit-weekly")
+  };
+
+  const conversationEl = document.getElementById("conversation");
+  const emptyMessageEl = document.getElementById("empty-message");
+  const setupEl = document.getElementById("setup");
+  const setupControlsHintEl = document.getElementById("setup-controls-hint");
+  const requestEl = document.getElementById("interview-request");
+  const repoFieldGroupEl = document.getElementById("repo-field-group");
+  const repoEl = document.getElementById("repo-source");
+  const requirementsEl = document.getElementById("interview-requirements");
+  const requirementsLimitMessageEl = document.getElementById("requirements-limit-message");
+  const requirementsCountEl = document.getElementById("requirements-count");
+  const requirementsErrorEl = document.getElementById("requirements-error");
+  const voiceRowEl = document.getElementById("voice-row");
+  const voiceEl = document.getElementById("voice");
+  const voiceTestBtn = document.getElementById("voice-test");
+  const micTestBtn = document.getElementById("mic-test");
+  const micVuEl = document.getElementById("mic-vu");
+  const micVuStatusEl = document.getElementById("mic-vu-status");
+  const micWavePrecheckEl = document.getElementById("mic-wave-precheck");
+  const mirrorToggleBtn = document.getElementById("mirror-toggle");
+  const startBtn = document.getElementById("start");
+
+  const loadingSkeletonEl = document.getElementById("loading-skeleton");
+  const progressStepsEl = document.getElementById("progress-steps");
+  const transcriptEl = document.getElementById("transcript");
+
+  const answerForm = document.getElementById("answer-form");
+  const answerEl = document.getElementById("answer");
+  const sendBtn = document.getElementById("send");
+
   const timerDisplayEl = document.getElementById("timer-display");
+  const sessionEl = document.getElementById("session");
+  const micBtn = document.getElementById("mic");
+  const micLabelEl = document.getElementById("mic-label");
+  const modeOpenMicBtn = document.getElementById("mode-open-mic");
+  const modePttBtn = document.getElementById("mode-ptt");
+  const endBtn = document.getElementById("end");
+  const newBtn = document.getElementById("new");
   const cameraToggleBtn = document.getElementById("camera-toggle");
   const statusLineEl = document.getElementById("status-line");
+
+  const token = document.querySelector('meta[name="room-token"]').content;
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  const END_MESSAGE = "End interview";
+  const MAX_REQUIREMENTS_CHARS = 8000;
+  const PIP_STATUS_LABELS = {
+    setup: "Ready",
+    thinking: "Thinking",
+    speaking: "Speaking",
+    listening: "Listening",
+    ready: "Ready"
+  };
 
   let accumulatedMs = 0;
   let startedAt = null;
@@ -19,6 +103,65 @@
   let activeStream = null;
   let cameraWanted = false;
   let cameraRequestId = 0;
+  let cameraMirrored = true;
+
+  let state = "setup"; // setup, thinking, speaking, ready, listening
+  let ended = false;
+  let sessionId = 0;
+  let recognition = null;
+  let heardText = "";
+  let interimText = "";
+  let speechId = 0;
+  let limits = null;
+  let limitsCheckedAt = 0;
+  let speechTimeoutId = null;
+  let utterance = null;
+  let micMode = "open"; // open | ptt
+  let pttHeld = false;
+
+  // Web Audio VU meter & VAD state
+  let audioStream = null;
+  let audioContext = null;
+  let audioAnalyser = null;
+  let audioData = null;
+  let audioRafId = null;
+  let micTestActive = false;
+  let bargeInSince = 0;
+  let lastTotalTokens = 0;
+
+  // Progress skeleton timers
+  let progressTimers = [];
+
+  // PiP pop-out timer
+  let pipDrawTimer = null;
+  let pipActive = false;
+
+  // Arena mode, HUD progression, particles & synthesized UI chimes
+  let uiMode = "studio"; // studio | arena
+  let soundEnabled = false;
+  let turnsCompleted = 0;
+  let answerStreak = 0;
+  let clearedCount = 0;
+  let arenaRafId = null;
+  let particles = [];
+  let freqData = null;
+  let chimeCtx = null;
+
+  function readStorage(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  function writeStorage(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch {
+      // Ignore storage errors in private contexts.
+    }
+  }
 
   function announce(message) {
     if (statusLineEl.textContent === message) {
@@ -29,6 +172,335 @@
       return;
     }
     statusLineEl.textContent = message;
+  }
+
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+  }
+
+  function runViewTransition(update) {
+    if (prefersReducedMotion() || typeof document.startViewTransition !== "function") {
+      update();
+      return;
+    }
+    try {
+      const transition = document.startViewTransition(update);
+      transition.ready?.catch(() => {});
+      transition.finished?.catch(() => {});
+      transition.updateCallbackDone?.catch(() => {});
+    } catch {
+      update();
+    }
+  }
+
+  function setOpen(el, open) {
+    el.classList.toggle("is-open", open);
+    el.setAttribute("aria-hidden", String(!open));
+  }
+
+  function updateHud() {
+    const label = ended ? "Debrief" : (PIP_STATUS_LABELS[state] || "Ready");
+    hudStateEl.textContent = label;
+    hudStateEl.dataset.state = ended ? "ready" : state;
+    hudTimerEl.textContent = timerDisplayEl.textContent;
+    hudTurnsEl.textContent = String(turnsCompleted);
+    hudStreakEl.textContent = String(answerStreak);
+    hudClearedEl.textContent = String(clearedCount);
+    const progress = Math.min(10, turnsCompleted + (ended ? 2 : 0));
+    hudProgressEl.dataset.progress = String(progress);
+    hudProgressEl.setAttribute("aria-valuenow", String(progress));
+  }
+
+  function playChime(kind) {
+    if (!soundEnabled) {
+      return;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) {
+      return;
+    }
+    try {
+      if (!chimeCtx) {
+        chimeCtx = new AudioCtx();
+      }
+      if (chimeCtx.state === "suspended") {
+        chimeCtx.resume().catch(() => {});
+      }
+      const now = chimeCtx.currentTime;
+      const notes = {
+        toggle: [523.25],
+        start: [440, 554.37, 659.25],
+        answer: [523.25, 659.25],
+        debrief: [440, 554.37, 659.25, 880]
+      }[kind] || [523.25];
+      notes.forEach((freq, idx) => {
+        const osc = chimeCtx.createOscillator();
+        const gain = chimeCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.065);
+        gain.gain.exponentialRampToValueAtTime(0.045, now + idx * 0.065 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.065 + 0.22);
+        osc.connect(gain);
+        gain.connect(chimeCtx.destination);
+        osc.start(now + idx * 0.065);
+        osc.stop(now + idx * 0.065 + 0.24);
+      });
+    } catch {
+      // Ignore audio autoplay blocks cleanly.
+    }
+  }
+
+  function spawnParticles(count = 20, originX = null, originY = null) {
+    if (uiMode !== "arena" || prefersReducedMotion()) {
+      return;
+    }
+    const w = arenaCanvasEl.width;
+    const h = arenaCanvasEl.height;
+    const stageRect = stageEl.getBoundingClientRect();
+    const pipRect = interviewerPipEl.getBoundingClientRect();
+    const cx = originX ?? (stageRect.width ? ((pipRect.left + pipRect.width / 2 - stageRect.left) / stageRect.width) * w : w * 0.85);
+    const cy = originY ?? (stageRect.height ? ((pipRect.top + pipRect.height / 2 - stageRect.top) / stageRect.height) * h : h * 0.8);
+    const colors = ["#38bdf8", "#a78bfa", "#34d399", "#fbbf24"];
+    for (let i = 0; i < count; i += 1) {
+      if (particles.length >= 80) {
+        particles.shift();
+      }
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 1.2 + Math.random() * 3.0;
+      particles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 0.8,
+        life: 1,
+        decay: 0.018 + Math.random() * 0.018,
+        size: 2 + Math.random() * 3,
+        color: colors[i % colors.length]
+      });
+    }
+  }
+
+  function renderArenaCanvas(now = 0) {
+    const ctx = arenaCanvasEl.getContext("2d");
+    if (!ctx) {
+      return;
+    }
+    const w = arenaCanvasEl.width;
+    const h = arenaCanvasEl.height;
+    ctx.clearRect(0, 0, w, h);
+    if (uiMode !== "arena") {
+      return;
+    }
+    const stageRect = stageEl.getBoundingClientRect();
+    const pipRect = interviewerPipEl.getBoundingClientRect();
+    if (!stageRect.width || !stageRect.height) {
+      return;
+    }
+    const cx = ((pipRect.left + pipRect.width / 2 - stageRect.left) / stageRect.width) * w;
+    const cy = ((pipRect.top + pipRect.height / 2 - stageRect.top) / stageRect.height) * h;
+    const baseRadius = Math.max(48, ((pipRect.width / stageRect.width) * w) * 0.44);
+
+    let energy = 0;
+    if (audioAnalyser && freqData && (state === "listening" || micTestActive)) {
+      audioAnalyser.getByteFrequencyData(freqData);
+      let sum = 0;
+      for (let i = 0; i < freqData.length; i += 1) {
+        sum += freqData[i];
+      }
+      energy = sum / (freqData.length * 255);
+    } else if (state === "speaking") {
+      const vadNum = Number(interviewerPipEl.dataset.vad || 1);
+      energy = 0.25 + vadNum * 0.14;
+    } else if (state === "thinking") {
+      energy = 0.22;
+    }
+
+    const color = state === "listening" ? "#fb7185" : state === "thinking" ? "#fbbf24" : state === "speaking" ? "#38bdf8" : "#a78bfa";
+    const pulse = prefersReducedMotion() ? 0 : Math.sin(now / 260) * 5;
+    const haloRadius = baseRadius + energy * 42 + pulse;
+
+    const grad = ctx.createRadialGradient(cx, cy, baseRadius * 0.35, cx, cy, haloRadius * 1.45);
+    grad.addColorStop(0, `${color}55`);
+    grad.addColorStop(0.55, `${color}22`);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, haloRadius * 1.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Radial audio-reactive frequency spokes (real AnalyserNode data when active)
+    if (!prefersReducedMotion() && (audioAnalyser && freqData && (state === "listening" || micTestActive))) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = "round";
+      const bars = 24;
+      for (let i = 0; i < bars; i += 1) {
+        const bin = freqData[Math.min(freqData.length - 1, i * 4)] / 255;
+        const angle = (Math.PI * 2 * i) / bars;
+        const r0 = baseRadius + 6;
+        const r1 = r0 + 6 + bin * 38;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(angle) * r0, cy + Math.sin(angle) * r0);
+        ctx.lineTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
+        ctx.stroke();
+      }
+    }
+
+    // Update & render lightweight particle system
+    if (!prefersReducedMotion()) {
+      particles = particles.filter((p) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.06;
+        p.life -= p.decay;
+        if (p.life <= 0) {
+          return false;
+        }
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        return true;
+      });
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function stopArenaLoop() {
+    if (arenaRafId !== null) {
+      window.cancelAnimationFrame(arenaRafId);
+      arenaRafId = null;
+    }
+  }
+
+  function tickArenaLoop(now) {
+    if (uiMode !== "arena" || document.hidden || prefersReducedMotion()) {
+      arenaRafId = null;
+      return;
+    }
+    renderArenaCanvas(now);
+    arenaRafId = window.requestAnimationFrame(tickArenaLoop);
+  }
+
+  function startArenaLoop() {
+    if (uiMode !== "arena" || document.hidden) {
+      stopArenaLoop();
+      return;
+    }
+    if (prefersReducedMotion()) {
+      stopArenaLoop();
+      renderArenaCanvas(0);
+      return;
+    }
+    if (arenaRafId === null) {
+      arenaRafId = window.requestAnimationFrame(tickArenaLoop);
+    }
+  }
+
+  function applyUiMode(mode, withTransition = false) {
+    const next = mode === "arena" ? "arena" : "studio";
+    const apply = () => {
+      uiMode = next;
+      document.body.dataset.mode = next;
+      modeStudioBtn.classList.toggle("is-active", next === "studio");
+      modeStudioBtn.setAttribute("aria-pressed", String(next === "studio"));
+      modeArenaBtn.classList.toggle("is-active", next === "arena");
+      modeArenaBtn.setAttribute("aria-pressed", String(next === "arena"));
+      writeStorage("room-ui-mode", next);
+      updateHud();
+      if (next === "arena") {
+        spawnParticles(22);
+        startArenaLoop();
+      } else {
+        stopArenaLoop();
+        particles = [];
+        const ctx = arenaCanvasEl.getContext("2d");
+        ctx?.clearRect(0, 0, arenaCanvasEl.width, arenaCanvasEl.height);
+      }
+    };
+    if (withTransition) {
+      runViewTransition(apply);
+    } else {
+      apply();
+    }
+  }
+
+  function applySoundEnabled(enabled) {
+    soundEnabled = Boolean(enabled);
+    soundToggleBtn.setAttribute("aria-pressed", String(soundEnabled));
+    soundToggleBtn.textContent = soundEnabled ? "Sound on" : "Sound off";
+    writeStorage("arena-sound", String(soundEnabled));
+  }
+
+  function drawIdleWaveform(canvasEl) {
+    if (!canvasEl) {
+      return;
+    }
+    const ctx = canvasEl.getContext("2d");
+    if (!ctx) {
+      return;
+    }
+    const w = canvasEl.width;
+    const h = canvasEl.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = window.getComputedStyle(canvasEl).color;
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(4, h / 2);
+    ctx.lineTo(w - 4, h / 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawWaveform(canvasEl, samples, rms) {
+    if (!canvasEl) {
+      return;
+    }
+    const ctx = canvasEl.getContext("2d");
+    if (!ctx) {
+      return;
+    }
+    const w = canvasEl.width;
+    const h = canvasEl.height;
+    const color = window.getComputedStyle(canvasEl).color;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+
+    if (prefersReducedMotion()) {
+      const barWidth = Math.max(4, Math.min(w - 8, rms * 5.2 * (w - 8)));
+      const barHeight = Math.max(4, h * 0.36);
+      ctx.fillRect(4, (h - barHeight) / 2, barWidth, barHeight);
+      return;
+    }
+
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    const step = (w - 8) / (samples.length - 1);
+    for (let i = 0; i < samples.length; i += 1) {
+      const normalized = (samples[i] - 128) / 128;
+      const x = 4 + i * step;
+      const y = h / 2 + Math.max(-1, Math.min(1, normalized * 2.2)) * (h * 0.42);
+      if (i === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+  }
+
+  // Camera
+  function applyCameraMirror(mirrored) {
+    cameraMirrored = mirrored;
+    videoEl.classList.toggle("is-unmirrored", !mirrored);
+    mirrorToggleBtn.setAttribute("aria-pressed", String(mirrored));
+    mirrorToggleBtn.textContent = mirrored ? "Mirror camera: On" : "Mirror camera: Off";
   }
 
   function showPlaceholder(title, message) {
@@ -56,21 +528,18 @@
     const seconds = totalSeconds % 60;
     const mm = String(minutes).padStart(2, "0");
     const ss = String(seconds).padStart(2, "0");
-    if (hours > 0) {
-      return `${hours}:${mm}:${ss}`;
-    }
-    return `${mm}:${ss}`;
+    return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
   }
 
   function getElapsedMs() {
-    if (startedAt === null) {
-      return accumulatedMs;
-    }
-    return accumulatedMs + Math.max(0, performance.now() - startedAt);
+    return startedAt === null ? accumulatedMs : accumulatedMs + Math.max(0, performance.now() - startedAt);
   }
 
   function renderTimer() {
     timerDisplayEl.textContent = formatElapsed(getElapsedMs());
+    if (hudTimerEl) {
+      hudTimerEl.textContent = timerDisplayEl.textContent;
+    }
   }
 
   function stopTimerLoop() {
@@ -176,16 +645,11 @@
     showPlaceholder("Starting camera", "Allow camera access when your browser asks.");
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: false
-      });
-
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       if (!cameraWanted || requestId !== cameraRequestId) {
         stopStream(stream);
         return;
       }
-
       const videoTracks = stream.getVideoTracks();
       if (videoTracks.length === 0) {
         stopStream(stream);
@@ -196,20 +660,17 @@
         announce(message);
         return;
       }
-
       activeStream = stream;
       for (const track of videoTracks) {
         track.onended = () => handleTrackEnded(stream);
       }
-
       videoEl.srcObject = stream;
       showVideo();
       updateCameraButton();
-
       try {
         await videoEl.play();
       } catch {
-        // Autoplay muted video may already be playing or awaiting interaction.
+        // Autoplay muted video may already be playing.
       }
     } catch (error) {
       if (!cameraWanted || requestId !== cameraRequestId) {
@@ -233,97 +694,381 @@
     announce("Camera is off.");
   }
 
-  cameraToggleBtn.addEventListener("click", () => {
-    if (cameraWanted) {
-      turnCameraOff();
+  // Real Web Audio VU meter & VAD
+  function stopAudioMonitor() {
+    if (audioRafId !== null) {
+      window.cancelAnimationFrame(audioRafId);
+      audioRafId = null;
+    }
+    if (audioStream) {
+      stopStream(audioStream);
+      audioStream = null;
+    }
+    if (audioContext) {
+      audioContext.close().catch(() => {});
+      audioContext = null;
+    }
+    audioAnalyser = null;
+    audioData = null;
+    freqData = null;
+    micTestActive = false;
+    bargeInSince = 0;
+    micVuEl.dataset.level = "0";
+    micVuEl.setAttribute("aria-valuenow", "0");
+    micVuStatusEl.textContent = "Off";
+    micTestBtn.setAttribute("aria-pressed", "false");
+    micTestBtn.textContent = "Test mic";
+    micBtn.dataset.vad = "0";
+    drawIdleWaveform(micWavePrecheckEl);
+    drawIdleWaveform(micWaveLiveEl);
+  }
+
+  function tickAudioMonitor() {
+    if (!audioAnalyser || !audioData) {
+      return;
+    }
+    audioAnalyser.getByteTimeDomainData(audioData);
+    let sum = 0;
+    for (let i = 0; i < audioData.length; i += 1) {
+      const normalized = (audioData[i] - 128) / 128;
+      sum += normalized * normalized;
+    }
+    const rms = Math.sqrt(sum / audioData.length);
+    const level = Math.min(12, Math.round(rms * 48));
+    const percent = Math.min(100, Math.round((level / 12) * 100));
+
+    if (micTestActive) {
+      micVuEl.dataset.level = String(level);
+      micVuEl.setAttribute("aria-valuenow", String(percent));
+      drawWaveform(micWavePrecheckEl, audioData, rms);
+      if (level === 0) {
+        micVuStatusEl.textContent = "Quiet";
+      } else if (level <= 10) {
+        micVuStatusEl.textContent = "Good level";
+      } else {
+        micVuStatusEl.textContent = "Loud";
+      }
+    }
+
+    if (state === "listening") {
+      const vad = level >= 8 ? "3" : level >= 4 ? "2" : level >= 1 ? "1" : "0";
+      micBtn.dataset.vad = vad;
+      drawWaveform(micWaveLiveEl, audioData, rms);
     } else {
-      startCamera();
+      micBtn.dataset.vad = "0";
     }
-  });
 
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && startedAt !== null) {
-      renderTimer();
+    // Hands-free speech barge-in when open-mic audio monitor is running during TTS.
+    if (state === "speaking" && micMode === "open" && !ended && rms > 0.085) {
+      if (bargeInSince === 0) {
+        bargeInSince = performance.now();
+      } else if (performance.now() - bargeInSince >= 240) {
+        bargeInSince = 0;
+        bargeIn();
+      }
+    } else {
+      bargeInSince = 0;
     }
-  });
 
-  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === "function") {
-    navigator.mediaDevices.addEventListener("devicechange", () => {
-      if (!activeStream || !cameraWanted) {
+    audioRafId = window.requestAnimationFrame(tickAudioMonitor);
+  }
+
+  async function ensureAudioMonitor() {
+    if (audioAnalyser) {
+      return true;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!navigator.mediaDevices?.getUserMedia || !AudioCtx) {
+      micVuStatusEl.textContent = "Unavailable";
+      announce("Live microphone level is not supported in this browser.");
+      return false;
+    }
+    try {
+      audioStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false
+      });
+      audioContext = new AudioCtx();
+      const source = audioContext.createMediaStreamSource(audioStream);
+      audioAnalyser = audioContext.createAnalyser();
+      audioAnalyser.fftSize = 512;
+      audioData = new Uint8Array(audioAnalyser.fftSize);
+      freqData = new Uint8Array(audioAnalyser.frequencyBinCount);
+      source.connect(audioAnalyser);
+      audioRafId = window.requestAnimationFrame(tickAudioMonitor);
+      return true;
+    } catch (error) {
+      const name = error && typeof error.name === "string" ? error.name : "";
+      micVuStatusEl.textContent = name === "NotAllowedError" ? "Blocked" : "No mic";
+      announce(name === "NotAllowedError"
+        ? "Microphone blocked. Allow mic access from the address bar, then try Test mic again."
+        : "No microphone found. Connect one, or type your answer.");
+      return false;
+    }
+  }
+
+  async function toggleMicTest() {
+    if (micTestActive) {
+      stopAudioMonitor();
+      announce("Microphone check stopped.");
+      return;
+    }
+    micVuStatusEl.textContent = "Starting";
+    const ok = await ensureAudioMonitor();
+    if (!ok) {
+      return;
+    }
+    micTestActive = true;
+    micTestBtn.setAttribute("aria-pressed", "true");
+    micTestBtn.textContent = "Stop check";
+    announce("Speak normally to check your microphone level.");
+  }
+
+  // Stage swap & Picture-in-Picture pop-out
+  function applyStageSwapped(swapped) {
+    stageEl.classList.toggle("is-swapped", swapped);
+    swapStageBtn.setAttribute("aria-pressed", String(swapped));
+    swapStageBtn.textContent = swapped ? "Reset view" : "Swap view";
+  }
+
+  function drawPipFrame() {
+    const ctx = pipCanvasEl.getContext("2d");
+    if (!ctx) {
+      return;
+    }
+    const w = pipCanvasEl.width;
+    const h = pipCanvasEl.height;
+    const palette = {
+      setup: { ring: "#a8a29e", badgeBg: "#262623", fg: "#f5f5f4", label: "Ready" },
+      ready: { ring: "#a8a29e", badgeBg: "#262623", fg: "#f5f5f4", label: "Ready" },
+      thinking: { ring: "#f59e0b", badgeBg: "#3b2608", fg: "#f59e0b", label: "Thinking" },
+      speaking: { ring: "#60a5fa", badgeBg: "#172554", fg: "#60a5fa", label: "Speaking" },
+      listening: { ring: "#f87171", badgeBg: "#450a0a", fg: "#f87171", label: "Listening" }
+    }[state] || { ring: "#a8a29e", badgeBg: "#262623", fg: "#f5f5f4", label: "Ready" };
+
+    ctx.fillStyle = "#141413";
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = palette.ring;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+
+    // Avatar ring
+    ctx.beginPath();
+    ctx.arc(w / 2, 92, 46, 0, Math.PI * 2);
+    ctx.fillStyle = "#1d1d1b";
+    ctx.fill();
+    ctx.strokeStyle = palette.ring;
+    ctx.lineWidth = state === "speaking" ? 6 : 4;
+    ctx.stroke();
+
+    // Minimal interviewer silhouette
+    ctx.strokeStyle = "#f5f5f4";
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(w / 2, 82, 13, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(w / 2, 118, 22, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+
+    // Name
+    ctx.fillStyle = "#f5f5f4";
+    ctx.font = "600 20px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Interviewer", w / 2, 168);
+
+    // Status pill
+    ctx.fillStyle = palette.badgeBg;
+    ctx.beginPath();
+    ctx.roundRect(w / 2 - 58, 182, 116, 30, 15);
+    ctx.fill();
+    ctx.strokeStyle = palette.ring;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = palette.fg;
+    ctx.font = "600 14px system-ui, -apple-system, sans-serif";
+    ctx.fillText(palette.label, w / 2, 202);
+  }
+
+  function stopPipLoop() {
+    if (pipDrawTimer !== null) {
+      window.clearInterval(pipDrawTimer);
+      pipDrawTimer = null;
+    }
+  }
+
+  async function togglePipPopout() {
+    if (!document.pictureInPictureEnabled || typeof pipVideoEl.requestPictureInPicture !== "function") {
+      announce("Floating Picture-in-Picture is not supported in this browser. Try Chrome.");
+      return;
+    }
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
         return;
       }
-      const tracks = activeStream.getVideoTracks();
-      if (tracks.length === 0 || tracks.every((track) => track.readyState === "ended")) {
-        handleTrackEnded(activeStream);
+      drawPipFrame();
+      if (!pipVideoEl.srcObject) {
+        const stream = pipCanvasEl.captureStream(15);
+        pipVideoEl.srcObject = stream;
       }
+      await pipVideoEl.play();
+      await pipVideoEl.requestPictureInPicture();
+    } catch {
+      announce("Could not open floating Picture-in-Picture window.");
+    }
+  }
+
+  pipVideoEl.addEventListener("enterpictureinpicture", () => {
+    pipActive = true;
+    pipPopoutBtn.setAttribute("aria-pressed", "true");
+    pipPopoutBtn.textContent = "Close pop-out";
+    stopPipLoop();
+    pipDrawTimer = window.setInterval(drawPipFrame, 200);
+    announce("Interviewer popped out in a floating window.");
+  });
+
+  pipVideoEl.addEventListener("leavepictureinpicture", () => {
+    pipActive = false;
+    stopPipLoop();
+    pipPopoutBtn.setAttribute("aria-pressed", "false");
+    pipPopoutBtn.textContent = "Pop out";
+  });
+
+  // Live interim captions
+  function updateCaptionBar(finalStr = "", interimStr = "") {
+    captionFinalEl.textContent = finalStr;
+    captionInterimEl.textContent = interimStr ? (finalStr ? ` ${interimStr}` : interimStr) : "";
+    const show = Boolean(finalStr || interimStr) || (state === "listening");
+    setOpen(liveCaptionBarEl, show);
+  }
+
+  function clearCaptionBar() {
+    heardText = "";
+    interimText = "";
+    captionFinalEl.textContent = "";
+    captionInterimEl.textContent = "";
+    drawIdleWaveform(micWaveLiveEl);
+    setOpen(liveCaptionBarEl, false);
+  }
+
+  // Usage popover (progressive disclosure)
+  function setUsagePopoverOpen(open) {
+    setOpen(usagePopoverEl, open);
+    usagePopoverBtn.setAttribute("aria-expanded", String(open));
+  }
+
+  function compactModelLabel(label) {
+    if (!label || label === "Loading models") {
+      return "Loading model";
+    }
+    return label.replace(/^Gemini\s+/i, "");
+  }
+
+  function updateUsageSummary() {
+    const selectedLabel = modelEl.selectedOptions[0]?.text || "Default model";
+    usageSummaryModelEl.textContent = compactModelLabel(selectedLabel);
+    usageSummaryTokensEl.textContent = `${lastTotalTokens.toLocaleString()} tokens`;
+    const anyLow = Boolean(
+      limitEls["5h"].classList.contains("is-low") || limitEls.weekly.classList.contains("is-low")
+    );
+    usageLimitDotEl.hidden = !anyLow;
+  }
+
+  // Staged loading progress & skeleton screen
+  function clearProgressTimers() {
+    for (const id of progressTimers) {
+      window.clearTimeout(id);
+    }
+    progressTimers = [];
+  }
+
+  function setProgressStep(items, activeIndex) {
+    items.forEach((li, index) => {
+      li.dataset.stepState = index < activeIndex ? "done" : index === activeIndex ? "active" : "pending";
     });
   }
 
-  window.addEventListener("pagehide", releaseActiveStream);
-  window.addEventListener("beforeunload", releaseActiveStream);
+  function startLoadingSkeleton(mode) {
+    clearProgressTimers();
+    const stepLabels = {
+      repo: ["Reading interview guide & repository", "Mapping key files and edge cases", "Preparing your first question"],
+      first: ["Reading interview guide", "Calibrating difficulty & weak spots", "Preparing your first question"],
+      debrief: ["Reviewing your answers", "Scoring rubric dimensions", "Saving debrief report"],
+      turn: ["Analyzing your answer", "Choosing the next follow-up", "Writing question"]
+    }[mode] || ["Analyzing your answer", "Preparing response", "Almost ready"];
 
+    const items = stepLabels.map((label) => {
+      const li = document.createElement("li");
+      li.className = "progress-step";
+      const dot = document.createElement("span");
+      dot.className = "step-dot";
+      dot.setAttribute("aria-hidden", "true");
+      const text = document.createElement("span");
+      text.textContent = label;
+      li.append(dot, text);
+      return li;
+    });
 
-  // Interview: listen, send to the local server, then show and speak the reply.
-  const token = document.querySelector('meta[name="room-token"]').content;
-  const conversationEl = document.getElementById("conversation");
-  const emptyMessageEl = document.getElementById("empty-message");
-  const requirementsPanelEl = document.getElementById("requirements-panel");
-  const requirementsEl = document.getElementById("interview-requirements");
-  const requirementsLimitMessageEl = document.getElementById("requirements-limit-message");
-  const requirementsCountEl = document.getElementById("requirements-count");
-  const requirementsErrorEl = document.getElementById("requirements-error");
-  const setupEl = document.getElementById("setup");
-  const sessionEl = document.getElementById("session");
-  const requestEl = document.getElementById("interview-request");
-  const repoEl = document.getElementById("repo-source");
-  const startBtn = document.getElementById("start");
-  const voiceRowEl = document.getElementById("voice-row");
-  const voiceEl = document.getElementById("voice");
-  const voiceTestBtn = document.getElementById("voice-test");
-  const modelEl = document.getElementById("model");
-  const tokensEl = document.getElementById("tokens");
-  const limitEls = {
-    "5h": document.getElementById("limit-5h"),
-    weekly: document.getElementById("limit-weekly")
-  };
-  const micBtn = document.getElementById("mic");
-  const micLabelEl = document.getElementById("mic-label");
-  const answerForm = document.getElementById("answer-form");
-  const answerEl = document.getElementById("answer");
-  const sendBtn = document.getElementById("send");
-  const endBtn = document.getElementById("end");
-  const newBtn = document.getElementById("new");
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    progressStepsEl.replaceChildren(...items);
+    setProgressStep(items, 0);
+    setOpen(loadingSkeletonEl, true);
+    conversationEl.scrollTop = conversationEl.scrollHeight;
 
-  const END_MESSAGE = "End interview";
-  const MAX_REQUIREMENTS_CHARS = 8000;
-  const PIP_STATUS_LABELS = {
-    setup: "Ready",
-    thinking: "Thinking",
-    speaking: "Speaking",
-    listening: "Listening",
-    ready: "Ready"
-  };
-  let state = "setup"; // setup, thinking, speaking, ready, listening
-  let ended = false;
-  let sessionId = 0;
-  let recognition = null;
-  let heardText = "";
-  let speechId = 0;
-  let limits = null; // null until the first check finishes
-  let limitsCheckedAt = 0;
-  let speechTimeoutId = null;
-  let utterance = null;
+    const firstDelay = mode === "repo" || mode === "first" || mode === "debrief" ? 3500 : 1400;
+    const secondDelay = mode === "repo" || mode === "first" || mode === "debrief" ? 11000 : 4000;
+    progressTimers.push(window.setTimeout(() => setProgressStep(items, 1), firstDelay));
+    progressTimers.push(window.setTimeout(() => setProgressStep(items, 2), secondDelay));
+  }
+
+  function stopLoadingSkeleton() {
+    clearProgressTimers();
+    setOpen(loadingSkeletonEl, false);
+  }
+
+  // Push-to-talk mode toggle
+  function applyMicMode(mode) {
+    micMode = mode === "ptt" ? "ptt" : "open";
+    modeOpenMicBtn.classList.toggle("is-active", micMode === "open");
+    modeOpenMicBtn.setAttribute("aria-pressed", String(micMode === "open"));
+    modePttBtn.classList.toggle("is-active", micMode === "ptt");
+    modePttBtn.setAttribute("aria-pressed", String(micMode === "ptt"));
+    writeStorage("mic-mode", micMode);
+    updateMicLabel();
+  }
+
+  function updateMicLabel() {
+    if (state === "thinking") {
+      micLabelEl.textContent = "Please wait";
+    } else if (state === "speaking") {
+      micLabelEl.textContent = "Interrupt and talk";
+    } else if (state === "listening") {
+      micLabelEl.textContent = micMode === "ptt" && pttHeld ? "Release to pause" : "Send answer";
+    } else if (micMode === "ptt") {
+      micLabelEl.textContent = "Hold Space to talk";
+    } else {
+      micLabelEl.textContent = "Talk";
+    }
+  }
 
   function setState(next) {
     state = next;
     const waiting = next === "thinking";
     const inSetup = next === "setup";
     setupEl.hidden = !inSetup;
-    requirementsPanelEl.hidden = !inSetup;
+    setupControlsHintEl.hidden = !inSetup;
+    transcriptEl.hidden = inSetup;
     sessionEl.hidden = inSetup;
     answerForm.hidden = inSetup;
     interviewerPipEl.dataset.state = next;
+    if (next !== "speaking") {
+      interviewerPipEl.dataset.vad = "0";
+    }
+    if (next !== "listening") {
+      micBtn.dataset.vad = "0";
+    }
     interviewerStatusEl.textContent = PIP_STATUS_LABELS[next] || "Ready";
     modelEl.disabled = waiting || !modelEl.value;
     micBtn.disabled = waiting || !Recognition;
@@ -331,15 +1076,18 @@
     endBtn.disabled = waiting;
     endBtn.hidden = ended;
     micBtn.classList.toggle("is-listening", next === "listening");
-    micLabelEl.textContent = {
-      listening: "Send answer",
-      speaking: "Interrupt and talk",
-      thinking: "Please wait"
-    }[next] || "Talk";
+    micBtn.classList.toggle("is-ptt-held", pttHeld);
+    updateMicLabel();
+    updateHud();
+    if (uiMode === "arena" && prefersReducedMotion()) {
+      renderArenaCanvas(0);
+    }
+    if (pipActive) {
+      drawPipFrame();
+    }
   }
 
   function splitReply(text) {
-    // Fenced blocks hold passages, equations and code: shown, never spoken.
     return text.split(/```[^\n]*\n([\s\S]*?)(?:```|$)/).map((content, index) => ({
       content: content.trim(),
       onScreenOnly: index % 2 === 1
@@ -347,7 +1095,6 @@
   }
 
   function addTurn(speaker, text) {
-    emptyMessageEl.hidden = true;
     const turn = document.createElement("article");
     turn.className = "turn";
     const name = document.createElement("p");
@@ -362,13 +1109,139 @@
       element.textContent = part.onScreenOnly ? part.content : part.content.replace(/\*\*|`/g, "");
       turn.append(element);
     }
-    conversationEl.append(turn);
+    transcriptEl.append(turn);
     conversationEl.scrollTop = conversationEl.scrollHeight;
     return turn;
   }
 
-  // macOS includes joke voices such as Bubbles and Trinoids, so only offer real ones.
-  // Clear male voices come first, best quality first. Enhanced ones are free macOS downloads.
+  // Debrief Rubric Scorecard
+  function parseRubricFromReply(reply) {
+    const dimensions = [];
+    const seen = new Set();
+    for (const line of reply.split(/\r?\n/)) {
+      const match = line.match(/^\s*[-*|]?\s*([A-Za-z][A-Za-z0-9 &/'-]{2,36}?)\s*[:(|]\s*([1-5])\s*(?:\/\s*5)?\s*[)|]?/);
+      if (match) {
+        const name = match[1].trim();
+        const score = Number(match[2]);
+        if (!seen.has(name.toLowerCase()) && !/^overall|^level/i.test(name)) {
+          seen.add(name.toLowerCase());
+          dimensions.push({ name, score });
+        }
+      }
+    }
+    const overallMatch = reply.match(/\b([1-5])\s*\/\s*5\b/);
+    const verdictMatch = reply.match(/\b(Strong hire|Hire|Lean hire|Borderline|Lean no-hire|No-hire)\b/i);
+    return {
+      verdict: verdictMatch ? verdictMatch[1] : "Debrief ready",
+      overall: overallMatch ? Number(overallMatch[1]) : null,
+      dimensions: dimensions.slice(0, 6)
+    };
+  }
+
+  function renderDebriefCard(reply, totalTokens) {
+    const existing = document.getElementById("debrief-card");
+    if (existing) {
+      existing.remove();
+    }
+    const parsed = parseRubricFromReply(reply);
+    const turnsAnswered = Math.max(0, transcriptEl.querySelectorAll(".turn").length / 2 - 1);
+    const passedDims = parsed.dimensions.filter((d) => d.score >= 4).length;
+    clearedCount = parsed.dimensions.length > 0 ? passedDims : 1;
+    updateHud();
+
+    const card = document.createElement("section");
+    card.id = "debrief-card";
+    card.className = "debrief-card";
+    card.setAttribute("aria-label", "Interview rubric debrief");
+
+    const header = document.createElement("div");
+    header.className = "debrief-header";
+    const title = document.createElement("h3");
+    title.className = "debrief-title";
+    title.textContent = "Interview rubric";
+    const verdict = document.createElement("span");
+    verdict.className = "debrief-verdict";
+    verdict.textContent = parsed.overall ? `${parsed.verdict} · ${parsed.overall}/5` : parsed.verdict;
+    header.append(title, verdict);
+    card.append(header);
+
+    const stats = document.createElement("div");
+    stats.className = "debrief-stats";
+    for (const [label, value] of [
+      ["Elapsed", formatElapsed(getElapsedMs())],
+      ["Questions", String(Math.floor(turnsAnswered))],
+      ["Tokens", totalTokens.toLocaleString()]
+    ]) {
+      const box = document.createElement("div");
+      box.className = "debrief-stat";
+      const l = document.createElement("span");
+      l.className = "debrief-stat-label";
+      l.textContent = label;
+      const v = document.createElement("span");
+      v.className = "debrief-stat-value";
+      v.textContent = value;
+      box.append(l, v);
+      stats.append(box);
+    }
+    card.append(stats);
+
+    if (parsed.dimensions.length > 0) {
+      const list = document.createElement("div");
+      list.className = "rubric-list";
+      for (const dim of parsed.dimensions) {
+        const row = document.createElement("div");
+        row.className = "rubric-row";
+        const head = document.createElement("div");
+        head.className = "rubric-row-head";
+        const n = document.createElement("span");
+        n.className = "rubric-name";
+        n.textContent = dim.name;
+        const s = document.createElement("span");
+        s.className = "rubric-score-label";
+        s.textContent = `${dim.score} / 5`;
+        head.append(n, s);
+        const bar = document.createElement("div");
+        bar.className = "rubric-bar";
+        bar.dataset.score = String(dim.score);
+        bar.setAttribute("aria-hidden", "true");
+        for (let i = 0; i < 5; i += 1) {
+          bar.append(document.createElement("i"));
+        }
+        row.append(head, bar);
+        list.append(row);
+      }
+      card.append(list);
+    }
+
+    const note = document.createElement("p");
+    note.className = "debrief-note";
+    note.textContent = "Full evidence-based rubric and weak spots are saved in reports/ and scheduled for spaced repetition (1d → 3d → 14d).";
+    card.append(note);
+
+    const actions = document.createElement("div");
+    actions.className = "debrief-actions";
+    const drillBtn = document.createElement("button");
+    drillBtn.type = "button";
+    drillBtn.id = "drill-weak-spots-btn";
+    drillBtn.className = "btn btn-primary";
+    drillBtn.textContent = "Drill due weak spots";
+    drillBtn.addEventListener("click", startSpacedRepetitionDrill);
+
+    const newInterviewBtn = document.createElement("button");
+    newInterviewBtn.type = "button";
+    newInterviewBtn.id = "debrief-new-btn";
+    newInterviewBtn.className = "btn";
+    newInterviewBtn.textContent = "New interview";
+    newInterviewBtn.addEventListener("click", () => resetSession(true));
+
+    actions.append(drillBtn, newInterviewBtn);
+    card.append(actions);
+
+    transcriptEl.append(card);
+    conversationEl.scrollTop = conversationEl.scrollHeight;
+  }
+
+  // Voices & Text-to-Speech
   const PREFERRED_VOICES = [
     /^(Evan|Nathan|Tom|Alex|Daniel|Oliver|Lee|Rishi|Aman)\b.*(premium|enhanced)/i,
     /^Google UK English Male/,
@@ -396,8 +1269,7 @@
 
   function updateVoiceList() {
     const voices = usableVoices();
-    // Chrome loads voices in stages, so only a voice the user chose is kept over a better one.
-    const wanted = window.localStorage.getItem("voice");
+    const wanted = readStorage("voice");
     voiceEl.replaceChildren(...voices.map((voice) => new Option(`${voice.name} (${voice.lang})`, voice.voiceURI)));
     if (voices.some((voice) => voice.voiceURI === wanted)) {
       voiceEl.value = wanted;
@@ -416,7 +1288,6 @@
   }
 
   function speechChunks(text) {
-    // Chrome can cut off speech after about 15 seconds, so join sentences into short pieces.
     const chunks = [];
     for (const sentence of text.match(/.+?(?:[.!?]+(?=\s|$)|$)/g) || []) {
       const last = chunks.length - 1;
@@ -432,6 +1303,7 @@
   function stopSpeaking() {
     speechId += 1;
     window.clearTimeout(speechTimeoutId);
+    interviewerPipEl.dataset.vad = "0";
     window.speechSynthesis?.cancel();
   }
 
@@ -444,6 +1316,7 @@
       onDone(!voice);
       return;
     }
+    let pulseToggle = false;
 
     function speakNext(index) {
       if (id !== speechId) {
@@ -451,6 +1324,7 @@
       }
       if (index === chunks.length) {
         window.clearTimeout(speechTimeoutId);
+        interviewerPipEl.dataset.vad = "0";
         onDone(false);
         return;
       }
@@ -460,12 +1334,18 @@
           onDone(true);
         }
       };
-      // Kept in an outer variable: Chrome can lose the end event of a discarded utterance.
       utterance = new SpeechSynthesisUtterance(chunks[index]);
       utterance.voice = voice;
       utterance.lang = voice.lang;
+      utterance.onboundary = () => {
+        if (id === speechId) {
+          pulseToggle = !pulseToggle;
+          interviewerPipEl.dataset.vad = pulseToggle ? "3" : "2";
+        }
+      };
       utterance.onend = () => speakNext(index + 1);
       utterance.onerror = giveUp;
+      interviewerPipEl.dataset.vad = "1";
       window.clearTimeout(speechTimeoutId);
       speechTimeoutId = window.setTimeout(giveUp, 6000 + chunks[index].length * 150);
       window.speechSynthesis.speak(utterance);
@@ -492,6 +1372,12 @@
     active?.abort();
   }
 
+  function bargeIn() {
+    stopSpeaking();
+    startListening();
+    announce("Interrupted. Listening now.");
+  }
+
   function startListening() {
     if (!Recognition) {
       setState("ready");
@@ -506,6 +1392,7 @@
     active.continuous = true;
     active.interimResults = true;
     heardText = answerEl.value.trim();
+    interimText = "";
 
     active.onresult = (event) => {
       if (recognition !== active) {
@@ -520,19 +1407,21 @@
           interim = `${interim} ${words}`.trim();
         }
       }
+      interimText = interim;
       answerEl.value = `${heardText} ${interim}`.trim();
       answerEl.scrollTop = answerEl.scrollHeight;
+      updateCaptionBar(heardText, interimText);
     };
     active.onerror = (event) => {
       if (recognition !== active || event.error === "no-speech") {
         return;
       }
       recognition = null;
+      pttHeld = false;
       setState("ready");
       announce(describeMicError(event.error));
     };
     active.onend = () => {
-      // Chrome stops after a pause. Restart so thinking time does not end the answer.
       if (recognition === active) {
         heardText = answerEl.value.trim();
         window.setTimeout(() => {
@@ -543,10 +1432,15 @@
       }
     };
     active.start();
+    ensureAudioMonitor().catch(() => {});
+    updateCaptionBar(heardText, "");
     setState("listening");
-    announce("Listening. Take your time, then select Send answer.");
+    announce(micMode === "ptt"
+      ? "Listening while you hold Space. Release to pause, or select Send."
+      : "Listening. Take your time, then select Send answer.");
   }
 
+  // Server API helpers
   async function request(path, options = {}) {
     const response = await fetch(path, {
       ...options,
@@ -568,7 +1462,6 @@
   }
 
   function groupModels(models) {
-    // Lowest thinking level first, because it replies fastest.
     const levels = ["Low", "Medium", "High", "XHigh"];
     const level = (model) => levels.findIndex((name) => model.label.endsWith(`(${name})`));
     return [...Map.groupBy(models, (model) => modelFamily(model.label))].map(([family, members]) => {
@@ -584,7 +1477,6 @@
     if (limits === null || modelEl.options[0]?.text === "Loading models") {
       return;
     }
-    // Labels look like "Gemini Neon (Low)"; each limit names the model families it covers.
     const family = modelFamily(modelEl.selectedOptions[0]?.text || "");
     for (const [name, element] of Object.entries(limitEls)) {
       const limit = limits.find((item) => item.window === name && family && item.models.includes(family));
@@ -600,6 +1492,7 @@
       element.textContent = `${limit.remaining_percent}% left${when ? `, resets ${when}` : ""}`;
       element.classList.toggle("is-low", limit.remaining_percent < 15);
     }
+    updateUsageSummary();
   }
 
   async function refreshLimits() {
@@ -619,18 +1512,20 @@
     const { selected } = await post("/api/model", { text: model });
     modelEl.value = selected;
     showLimits();
+    updateUsageSummary();
   }
 
   async function loadModels() {
     const { models, selected } = await request("/api/models");
     modelEl.replaceChildren(...groupModels(models));
     modelEl.value = selected;
-    const saved = window.localStorage.getItem("model");
+    const saved = readStorage("model");
     if (saved && saved !== selected && models.some((model) => model.id === saved)) {
       await changeModel(saved);
     }
     modelEl.disabled = state === "thinking" || !modelEl.value;
     showLimits();
+    updateUsageSummary();
   }
 
   function describeError(error) {
@@ -639,32 +1534,68 @@
       : error.message;
   }
 
-  async function send(text, shownText = text) {
+  async function send(text, shownText = text, loadingMode = null) {
     const id = sessionId;
     const ending = text === END_MESSAGE;
+    pttHeld = false;
     stopListening();
     stopSpeaking();
+    clearCaptionBar();
     answerEl.value = "";
     const turn = addTurn("You", shownText);
-    setState("thinking");
+    const isFirst = transcriptEl.querySelectorAll(".turn").length === 1;
+    let replyArrived = false;
+    if (isFirst) {
+      playChime("start");
+      spawnParticles(24);
+      runViewTransition(() => {
+        if (id === sessionId && !replyArrived) {
+          setState("thinking");
+        }
+      });
+    } else {
+      if (!ending) {
+        playChime("answer");
+        spawnParticles(14);
+      }
+      setState("thinking");
+    }
+    startLoadingSkeleton(loadingMode || (ending ? "debrief" : isFirst ? "first" : "turn"));
+
     if (ending) {
       announce("Scoring your interview and saving the report. This can take a minute.");
-    } else if (conversationEl.querySelectorAll(".turn").length === 1) {
+    } else if (isFirst) {
       announce("The interviewer is preparing. This can take a minute.");
     } else {
       announce("The interviewer is thinking.");
     }
     try {
       const { reply, total_tokens: totalTokens } = await post("/api/message", { text });
+      replyArrived = true;
       if (id !== sessionId) {
         return;
       }
+      stopLoadingSkeleton();
       if (ending) {
         ended = true;
         pauseTimer();
+        playChime("debrief");
+        spawnParticles(32);
+      } else if (!isFirst) {
+        turnsCompleted += 1;
+        answerStreak += 1;
+      } else {
+        turnsCompleted = 0;
+        answerStreak = 0;
       }
       addTurn("Interviewer", reply);
+      lastTotalTokens = totalTokens;
       tokensEl.textContent = `${totalTokens.toLocaleString()} tokens`;
+      updateUsageSummary();
+      updateHud();
+      if (ending) {
+        runViewTransition(() => renderDebriefCard(reply, totalTokens));
+      }
       refreshLimits();
       setState("speaking");
       announce("The interviewer is speaking.");
@@ -674,18 +1605,25 @@
         }
         if (ended) {
           setState("ready");
-          announce("Interview finished. Your full report is in the reports folder.");
-        } else {
+          announce("Interview finished. Your rubric scorecard is shown and the full report is in reports/.");
+        } else if (micMode === "open") {
           startListening();
           if (failed && state === "listening") {
             announce("The voice could not play, so read the question on screen. The microphone is on.");
           }
+        } else {
+          setState("ready");
+          announce(failed
+            ? "The voice could not play. Read the question on screen, then hold Space to answer."
+            : "Your turn. Hold Space to speak, or type your answer.");
         }
       });
     } catch (error) {
+      replyArrived = true;
       if (id !== sessionId) {
         return;
       }
+      stopLoadingSkeleton();
       turn.remove();
       answerEl.value = ending ? "" : text;
       setState("ready");
@@ -733,7 +1671,7 @@
   }
 
   function updateRepoField() {
-    repoEl.hidden = requestEl.value !== "repo";
+    repoFieldGroupEl.hidden = requestEl.value !== "repo";
   }
 
   async function prepareRequest() {
@@ -745,7 +1683,6 @@
     }
     const requirements = requirementsEl.value.trim();
     const source = repoEl.value.trim();
-    // A typed topic is enough: do not insist on a repository link as well.
     const topicOnly = requestEl.value === "repo" && !source && requirements;
     if (requestEl.value === "custom" || topicOnly) {
       if (!requirements) {
@@ -753,31 +1690,206 @@
         showRequirementsError(message);
         throw new Error(message);
       }
-      return `Start an interview on the topic in the requirements below. Use the track that fits it best.\n\n${formatRequirements(requirements)}`;
+      return {
+        message: `Start an interview on the topic in the requirements below. Use the track that fits it best.\n\n${formatRequirements(requirements)}`,
+        loadingMode: "first"
+      };
     }
     if (requestEl.value !== "repo") {
-      return requirements
-        ? `${requestEl.value}\n\n${formatRequirements(requirements)}`
-        : requestEl.value;
+      return {
+        message: requirements
+          ? `${requestEl.value}\n\n${formatRequirements(requirements)}`
+          : requestEl.value,
+        loadingMode: "first"
+      };
     }
     if (!source) {
-      const message = "Type a topic here, or paste a repository link below.";
+      const message = "Type a topic above, or paste a repository link first.";
       showRequirementsError(message);
       throw new Error(message);
     }
     announce("Copying the repository. Your original is never changed.");
     const { name } = await post("/api/repo", { text: source });
-    window.localStorage.setItem("repo-source", source);
+    writeStorage("repo-source", source);
     const base = `Interview me on my repository in materials/repos/${name}`;
-    return requirements ? `${base}\n\n${formatRequirements(requirements)}` : base;
+    return {
+      message: requirements ? `${base}\n\n${formatRequirements(requirements)}` : base,
+      loadingMode: "repo"
+    };
   }
+
+  async function resetSession(skipConfirm = false) {
+    if (!skipConfirm && !ended && !window.confirm("Start over? This interview will not be scored or saved.")) {
+      return false;
+    }
+    sessionId += 1;
+    pttHeld = false;
+    stopListening();
+    stopSpeaking();
+    stopLoadingSkeleton();
+    clearCaptionBar();
+    try {
+      await post("/api/reset", {});
+    } catch {
+      announce("Could not start over. Run ./start.sh again, then reload this page.");
+      return false;
+    }
+    ended = false;
+    turnsCompleted = 0;
+    answerStreak = 0;
+    clearedCount = 0;
+    answerEl.value = "";
+    transcriptEl.replaceChildren();
+    lastTotalTokens = 0;
+    tokensEl.textContent = "0 tokens";
+    updateUsageSummary();
+    clearRequirementsError();
+    updateRequirementsCount();
+    resetTimer();
+    runViewTransition(() => setState("setup"));
+    announce("Choose an interview to begin.");
+    return true;
+  }
+
+  async function startSpacedRepetitionDrill() {
+    const ok = await resetSession(true);
+    if (!ok) {
+      return;
+    }
+    requestEl.value = "Drill my weak spots";
+    updateRepoField();
+    startTimer();
+    send("Drill my weak spots", "Spaced repetition drill: due weak spots", "first");
+  }
+
+  // Event wiring
+  cameraToggleBtn.addEventListener("click", () => {
+    if (cameraWanted) {
+      turnCameraOff();
+    } else {
+      startCamera();
+    }
+  });
+
+  mirrorToggleBtn.addEventListener("click", () => {
+    applyCameraMirror(!cameraMirrored);
+    writeStorage("camera-mirror", String(cameraMirrored));
+  });
+
+  micTestBtn.addEventListener("click", toggleMicTest);
+
+  swapStageBtn.addEventListener("click", () => {
+    const next = !stageEl.classList.contains("is-swapped");
+    runViewTransition(() => applyStageSwapped(next));
+    writeStorage("stage-swapped", String(next));
+  });
+
+  pipPopoutBtn.addEventListener("click", togglePipPopout);
+
+  modeStudioBtn.addEventListener("click", () => applyUiMode("studio", true));
+  modeArenaBtn.addEventListener("click", () => applyUiMode("arena", true));
+  soundToggleBtn.addEventListener("click", () => {
+    const next = !soundEnabled;
+    applySoundEnabled(next);
+    if (next) {
+      playChime("toggle");
+    }
+  });
+
+  usagePopoverBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    setUsagePopoverOpen(!usagePopoverEl.classList.contains("is-open"));
+  });
+
+  document.addEventListener("click", (event) => {
+    if (usagePopoverEl.classList.contains("is-open") && !usagePopoverEl.contains(event.target) && !usagePopoverBtn.contains(event.target)) {
+      setUsagePopoverOpen(false);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && usagePopoverEl.classList.contains("is-open")) {
+      setUsagePopoverOpen(false);
+      usagePopoverBtn.focus();
+    }
+  });
+
+  modeOpenMicBtn.addEventListener("click", () => applyMicMode("open"));
+  modePttBtn.addEventListener("click", () => applyMicMode("ptt"));
+
+  // Spacebar push-to-talk (when not typing in a field or focusing a button)
+  document.addEventListener("keydown", (event) => {
+    if (event.code !== "Space" || event.repeat || micMode !== "ptt" || state === "setup" || state === "thinking" || ended) {
+      return;
+    }
+    const tag = document.activeElement?.tagName;
+    if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || tag === "BUTTON") {
+      return;
+    }
+    event.preventDefault();
+    pttHeld = true;
+    if (state === "speaking") {
+      bargeIn();
+    } else if (state !== "listening") {
+      startListening();
+    }
+  });
+
+  document.addEventListener("keyup", (event) => {
+    if (event.code !== "Space" || !pttHeld) {
+      return;
+    }
+    event.preventDefault();
+    pttHeld = false;
+    stopListening();
+    setState("ready");
+    announce("Paused. Hold Space to keep talking, or select Send.");
+  });
+
+  // Pointer hold on mic button in PTT mode
+  micBtn.addEventListener("pointerdown", () => {
+    if (micMode !== "ptt" || state === "thinking" || state === "setup" || ended) {
+      return;
+    }
+    pttHeld = true;
+    if (state === "speaking") {
+      bargeIn();
+    } else if (state !== "listening") {
+      startListening();
+    }
+  });
+
+  window.addEventListener("pointerup", () => {
+    if (!pttHeld || micMode !== "ptt") {
+      return;
+    }
+    pttHeld = false;
+    if (state === "listening") {
+      stopListening();
+      setState("ready");
+      announce("Paused. Hold Space to keep talking, or select Send.");
+    }
+  });
+
+  micBtn.addEventListener("click", () => {
+    if (micMode === "ptt") {
+      return;
+    }
+    if (state === "listening") {
+      sendAnswer();
+    } else if (state === "speaking") {
+      bargeIn();
+    } else {
+      startListening();
+    }
+  });
 
   modelEl.addEventListener("change", async () => {
     const label = modelEl.selectedOptions[0].text;
     modelEl.disabled = true;
     try {
       await changeModel(modelEl.value);
-      window.localStorage.setItem("model", modelEl.value);
+      writeStorage("model", modelEl.value);
       announce(`Now using ${label}. Your interview continues.`);
     } catch (error) {
       announce(describeError(error));
@@ -786,9 +1898,7 @@
     }
   });
 
-  voiceEl.addEventListener("change", () => {
-    window.localStorage.setItem("voice", voiceEl.value);
-  });
+  voiceEl.addEventListener("change", () => writeStorage("voice", voiceEl.value));
 
   voiceTestBtn.addEventListener("click", () => {
     announce("Playing the voice.");
@@ -815,26 +1925,27 @@
     startBtn.disabled = true;
     try {
       await modelsReady;
-      const message = await prepareRequest();
+      const { message, loadingMode } = await prepareRequest();
       const typed = requirementsEl.value.trim();
       const choice = requestEl.selectedOptions[0].text;
       const usesTopic = typed && (requestEl.value === "custom" || !repoEl.value.trim());
+      if (micTestActive) {
+        micTestActive = false;
+        micTestBtn.setAttribute("aria-pressed", "false");
+        micTestBtn.textContent = "Test mic";
+      }
       startTimer();
-      send(message, usesTopic && ["custom", "repo"].includes(requestEl.value)
-        ? typed
-        : [choice === "My repository" ? repoEl.value.trim() : choice, typed].filter(Boolean).join("\n"));
+      send(
+        message,
+        usesTopic && ["custom", "repo"].includes(requestEl.value)
+          ? typed
+          : [choice === "My repository" ? repoEl.value.trim() : choice, typed].filter(Boolean).join("\n"),
+        loadingMode
+      );
     } catch (error) {
       announce(describeError(error));
     } finally {
       startBtn.disabled = false;
-    }
-  });
-
-  micBtn.addEventListener("click", () => {
-    if (state === "listening") {
-      sendAnswer();
-    } else {
-      startListening();
     }
   });
 
@@ -854,47 +1965,66 @@
     }
   });
 
-  endBtn.addEventListener("click", () => send(END_MESSAGE));
+  endBtn.addEventListener("click", () => send(END_MESSAGE, END_MESSAGE, "debrief"));
+  newBtn.addEventListener("click", () => resetSession(false));
 
-  newBtn.addEventListener("click", async () => {
-    if (!ended && !window.confirm("Start over? This interview will not be scored or saved.")) {
-      return;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopArenaLoop();
+    } else {
+      if (startedAt !== null) {
+        renderTimer();
+      }
+      if (uiMode === "arena") {
+        startArenaLoop();
+      }
     }
-    sessionId += 1;
-    stopListening();
-    stopSpeaking();
-    try {
-      await post("/api/reset", {});
-    } catch {
-      announce("Could not start over. Run ./start.sh again, then reload this page.");
-      return;
-    }
-    ended = false;
-    answerEl.value = "";
-    for (const turn of conversationEl.querySelectorAll(".turn")) {
-      turn.remove();
-    }
-    emptyMessageEl.hidden = false;
-    clearRequirementsError();
-    updateRequirementsCount();
-    tokensEl.textContent = "0 tokens";
-    resetTimer();
-    setState("setup");
-    announce("Choose an interview to begin.");
   });
+
+  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === "function") {
+    navigator.mediaDevices.addEventListener("devicechange", () => {
+      if (!activeStream || !cameraWanted) {
+        return;
+      }
+      const tracks = activeStream.getVideoTracks();
+      if (tracks.length === 0 || tracks.every((track) => track.readyState === "ended")) {
+        handleTrackEnded(activeStream);
+      }
+    });
+  }
 
   window.addEventListener("pagehide", () => {
     stopListening();
     stopSpeaking();
+    stopAudioMonitor();
+    stopArenaLoop();
+    stopPipLoop();
+    releaseActiveStream();
+  });
+  window.addEventListener("beforeunload", () => {
+    stopAudioMonitor();
+    stopArenaLoop();
+    stopPipLoop();
+    releaseActiveStream();
   });
 
-  repoEl.value = window.localStorage.getItem("repo-source") || "";
+  // Initialize state & preferences
+  repoEl.value = readStorage("repo-source") || "";
+  applyCameraMirror(readStorage("camera-mirror") !== "false");
+  applyStageSwapped(readStorage("stage-swapped") === "true");
+  applyMicMode(readStorage("mic-mode") === "ptt" ? "ptt" : "open");
+  applySoundEnabled(readStorage("arena-sound") === "true");
+  applyUiMode(readStorage("room-ui-mode") === "arena" ? "arena" : "studio", false);
   updateRepoField();
   updateRequirementsCount();
+  updateUsageSummary();
+  drawIdleWaveform(micWavePrecheckEl);
+  drawIdleWaveform(micWaveLiveEl);
   setState("setup");
-  // A reloaded page starts clean, so the interviewer must too.
+
   const modelsReady = post("/api/reset", {}).then(loadModels).catch((error) => {
     modelEl.replaceChildren(new Option("Default model", ""));
+    updateUsageSummary();
     announce(error instanceof TypeError
       ? "The interview room is not running. Run ./start.sh, then reload this page."
       : error.message);
@@ -902,5 +2032,7 @@
   refreshLimits();
 
   renderTimer();
-  startCamera();
+  cameraWanted = false;
+  updateCameraButton();
+  showPlaceholder("Camera is off", "Select Camera on whenever you want video.");
 })();

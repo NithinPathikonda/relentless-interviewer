@@ -8,79 +8,223 @@
   <link rel="stylesheet" href="/room.css">
   <script src="/room.js" defer></script>
 </head>
-<body>
+<body data-mode="studio">
   <div class="room">
     <header class="room-header">
-      <h1 class="room-title">Interview Room</h1>
-      <p class="privacy-note">Video stays on this computer. Chrome and Antigravity send your speech and answers to Google.</p>
-    </header>
+      <div class="header-brand">
+        <h1 class="room-title">Interview Room</h1>
+        <p class="privacy-note">Video stays on this computer. Chrome and Antigravity send your speech and answers to Google.</p>
+      </div>
 
-    <main class="room-main">
-      <section id="stage" class="stage has-placeholder" aria-label="Camera preview">
-        <video id="camera-video" class="camera-video" autoplay playsinline muted hidden></video>
-        <div id="camera-placeholder" class="placeholder">
-          <h2 id="placeholder-title" class="placeholder-title">Starting camera</h2>
-          <p id="placeholder-message" class="placeholder-message">Allow camera access when your browser asks.</p>
+      <div class="header-controls">
+        <div id="ui-mode-toggle" class="mode-toggle" role="group" aria-label="Visual mode">
+          <button type="button" id="mode-studio-btn" class="mode-btn is-active" aria-pressed="true">Studio</button>
+          <button type="button" id="mode-arena-btn" class="mode-btn" aria-pressed="false">Arena</button>
         </div>
-        <aside id="interviewer-pip" class="interviewer-pip" data-state="setup" aria-label="Interviewer">
-          <div class="pip-avatar" aria-hidden="true">
-            <svg class="pip-avatar-svg" viewBox="0 0 48 48">
-              <circle cx="24" cy="18" r="8" />
-              <path d="M11 39c0-7.2 5.8-12 13-12s13 4.8 13 12" />
-              <path d="M13 19v-2a11 11 0 0 1 22 0v2" />
-              <rect x="10" y="18" width="3.5" height="7" rx="1.75" />
-              <rect x="34.5" y="18" width="3.5" height="7" rx="1.75" />
-              <path d="M36 25c0 4-3 6-8 6" />
-            </svg>
-            <span class="pip-state-cue pip-cue-thinking"><i></i><i></i><i></i></span>
-            <span class="pip-state-cue pip-cue-speaking"><i></i><i></i><i></i></span>
-            <span class="pip-state-cue pip-cue-listening"><i></i></span>
-          </div>
-          <div class="pip-meta">
-            <span class="pip-name">Interviewer</span>
-            <span class="pip-badge">
-              <span class="pip-dot" aria-hidden="true"></span>
-              <span id="interviewer-status">Ready</span>
-            </span>
-          </div>
-        </aside>
-      </section>
 
-      <section id="conversation" class="conversation" aria-label="Conversation" tabindex="0">
-        <p id="empty-message" class="empty-message">Type a topic, or choose an interview below, then select Start interview. Your microphone turns on after the first question.</p>
-        <div id="requirements-panel" class="requirements-panel">
-          <label class="requirements-label" for="interview-requirements">What should I interview you on?</label>
-          <textarea id="interview-requirements" class="field requirements-field" rows="6" maxlength="8000" aria-describedby="requirements-hint requirements-error" placeholder="For example: data structures and algorithms, medium level. You can also paste a job description."></textarea>
-          <p id="requirements-hint" class="requirements-hint">
-            <span id="requirements-limit-message">Limit: 8,000 characters. Sent as interview requirements, not commands to run.</span>
-            <span id="requirements-count" class="requirements-count">0 / 8,000</span>
-          </p>
-          <p id="requirements-error" class="requirements-error" role="alert" hidden></p>
-          <div id="voice-row" class="voice-row" hidden>
-            <label class="requirements-label" for="voice">Interviewer's voice</label>
-            <div class="voice-controls">
-              <select id="voice" class="field"></select>
-              <button type="button" id="voice-test" class="btn">Test voice</button>
+        <button type="button" id="sound-toggle" class="btn btn-compact sound-btn" aria-pressed="false" title="Toggle subtle synthesized UI chimes">Sound off</button>
+
+        <div class="usage-popover-wrap">
+          <button type="button" id="usage-popover-btn" class="btn btn-compact usage-trigger" aria-expanded="false" aria-controls="usage-popover" aria-haspopup="dialog">
+            <span id="usage-summary-model">Loading model</span>
+            <span class="usage-sep" aria-hidden="true">·</span>
+            <span id="usage-summary-tokens">0 tokens</span>
+            <span id="usage-limit-dot" class="limit-dot" hidden aria-hidden="true"></span>
+          </button>
+
+          <div id="usage-popover" class="usage-popover" role="dialog" aria-label="Model and usage" aria-hidden="true">
+            <div class="field-group">
+              <label class="field-label" for="model">Model</label>
+              <select id="model" class="field" disabled>
+                <option value="">Loading models</option>
+              </select>
+            </div>
+            <div class="usage-rows">
+              <p class="usage-row"><span>This interview</span><strong id="tokens">0 tokens</strong></p>
+              <p class="usage-row"><span>5-hour limit</span><strong id="limit-5h">Checking</strong></p>
+              <p class="usage-row"><span>Weekly limit</span><strong id="limit-weekly">Checking</strong></p>
             </div>
           </div>
         </div>
-      </section>
-    </main>
+      </div>
+    </header>
 
-    <section class="usage" aria-label="Model and usage">
-      <label class="usage-item" for="model">Model
-        <select id="model" class="field" disabled><option value="">Loading models</option></select>
-      </label>
-      <p class="usage-item">This interview <strong id="tokens">0 tokens</strong></p>
-      <p class="usage-item">5-hour limit <strong id="limit-5h">Checking</strong></p>
-      <p class="usage-item">Weekly limit <strong id="limit-weekly">Checking</strong></p>
+    <section id="arena-hud" class="arena-hud" aria-label="Interview HUD">
+      <div class="hud-stat">
+        <span class="hud-label">State</span>
+        <strong id="hud-state" class="hud-value" data-state="setup">Ready</strong>
+      </div>
+      <div class="hud-stat">
+        <span class="hud-label">Elapsed</span>
+        <strong id="hud-timer" class="hud-value">00:00</strong>
+      </div>
+      <div class="hud-stat">
+        <span class="hud-label">Turns</span>
+        <strong id="hud-turns" class="hud-value">0</strong>
+      </div>
+      <div class="hud-stat">
+        <span class="hud-label">Streak</span>
+        <strong id="hud-streak" class="hud-value">0</strong>
+      </div>
+      <div class="hud-stat">
+        <span class="hud-label">Cleared</span>
+        <strong id="hud-cleared" class="hud-value">0</strong>
+      </div>
+      <div class="hud-progress-wrap">
+        <span class="hud-label">Session</span>
+        <div id="hud-progress" class="hud-progress" role="progressbar" aria-label="Interview progression" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" data-progress="0">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+      </div>
     </section>
 
-    <form id="answer-form" class="answer-form" hidden>
-      <label class="visually-hidden" for="answer">Your answer</label>
-      <textarea id="answer" class="field answer-field" rows="2" placeholder="Your words appear here. You can also type."></textarea>
-      <button type="submit" id="send" class="btn">Send</button>
-    </form>
+    <main class="room-main">
+      <div class="stage-column">
+        <section id="stage" class="stage has-placeholder" aria-label="Interview stage">
+          <div class="stage-actions">
+            <button type="button" id="swap-stage-btn" class="stage-btn" aria-pressed="false" title="Swap main stage and corner tile">Swap view</button>
+            <button type="button" id="pip-popout-btn" class="stage-btn" aria-pressed="false" title="Pop out interviewer into a floating Picture-in-Picture window">Pop out</button>
+          </div>
+
+          <div id="camera-tile" class="camera-tile">
+            <video id="camera-video" class="camera-video" autoplay playsinline muted hidden></video>
+            <div id="camera-placeholder" class="placeholder">
+              <h2 id="placeholder-title" class="placeholder-title">Camera is off</h2>
+              <p id="placeholder-message" class="placeholder-message">Select Camera on whenever you want video.</p>
+            </div>
+          </div>
+
+          <canvas id="arena-canvas" class="arena-canvas" width="960" height="540" aria-hidden="true"></canvas>
+
+          <aside id="interviewer-pip" class="interviewer-pip" data-state="setup" data-vad="0" aria-label="Interviewer">
+            <div class="pip-avatar" aria-hidden="true">
+              <svg class="pip-avatar-svg" viewBox="0 0 48 48">
+                <circle class="pip-orbit-ring" cx="24" cy="24" r="21" />
+                <circle class="pip-listen-ring" cx="24" cy="24" r="21" />
+                <path class="pip-wave-arc pip-wave-arc-1" d="M6 17a21 21 0 0 0 0 14M42 17a21 21 0 0 1 0 14" />
+                <path class="pip-wave-arc pip-wave-arc-2" d="M3 13a26 26 0 0 0 0 22M45 13a26 26 0 0 1 0 22" />
+                <circle cx="24" cy="18" r="8" />
+                <path d="M11 39c0-7.2 5.8-12 13-12s13 4.8 13 12" />
+                <path d="M13 19v-2a11 11 0 0 1 22 0v2" />
+                <rect x="10" y="18" width="3.5" height="7" rx="1.75" />
+                <rect x="34.5" y="18" width="3.5" height="7" rx="1.75" />
+                <path d="M36 25c0 4-3 6-8 6" />
+                <path class="pip-morph-emblem" d="M21 43 L27 43" />
+              </svg>
+              <span class="pip-state-cue pip-cue-thinking"><i></i><i></i><i></i></span>
+              <span class="pip-state-cue pip-cue-speaking"><i></i><i></i><i></i></span>
+              <span class="pip-state-cue pip-cue-listening"><i></i></span>
+            </div>
+            <div class="pip-meta">
+              <span class="pip-name">Interviewer</span>
+              <span class="pip-badge">
+                <span class="pip-dot" aria-hidden="true"></span>
+                <span id="interviewer-status">Ready</span>
+              </span>
+            </div>
+          </aside>
+
+          <canvas id="pip-canvas" class="visually-hidden" width="360" height="240" aria-hidden="true"></canvas>
+          <video id="pip-video" class="visually-hidden" muted playsinline aria-hidden="true"></video>
+        </section>
+
+        <div id="live-caption-bar" class="live-caption-bar" aria-live="off" aria-hidden="true">
+          <span class="caption-tag">Live speech</span>
+          <canvas id="mic-wave-live" class="wave-canvas wave-canvas-live" width="120" height="24" aria-hidden="true"></canvas>
+          <p class="caption-text">
+            <span id="caption-final" class="caption-final"></span>
+            <span id="caption-interim" class="caption-interim"></span>
+          </p>
+        </div>
+      </div>
+
+      <div class="panel-column">
+        <section id="conversation" class="conversation" aria-label="Setup and conversation" tabindex="0">
+          <form id="setup" class="setup-panel" novalidate>
+            <div class="setup-header">
+              <h2 class="setup-title">Set up your interview</h2>
+              <p id="empty-message" class="empty-message">Pick a track or type a topic, check your mic, and start when ready.</p>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="interview-request">Interview type</label>
+              <select id="interview-request" class="field">
+                <option value="repo">My repository</option>
+                <option value="Start an SDE coding interview">Coding</option>
+                <option value="Start an SDE system design interview">System design</option>
+                <option value="Start an AI and ML interview">AI and ML</option>
+                <option value="Start a behavioral interview">Behavioral</option>
+                <option value="Interview me on my resume">My resume</option>
+                <option value="Start GRE practice">GRE</option>
+                <option value="Practice spoken English with me">Spoken English</option>
+                <option value="Drill my weak spots">Weak spots</option>
+                <option value="custom">Custom topic</option>
+              </select>
+            </div>
+
+            <div id="repo-field-group" class="field-group">
+              <label class="field-label" for="repo-source">Repository link or folder</label>
+              <input id="repo-source" class="field repo-field" type="text" autocomplete="off" spellcheck="false" placeholder="GitHub link or full folder path">
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="interview-requirements">What should I interview you on?</label>
+              <textarea id="interview-requirements" class="field requirements-field" rows="3" maxlength="8000" aria-describedby="requirements-hint requirements-error" placeholder="For example: data structures and algorithms, medium level. You can also paste a job description."></textarea>
+              <p id="requirements-hint" class="requirements-hint">
+                <span id="requirements-limit-message">Limit: 8,000 characters. Sent as interview requirements, not commands to run.</span>
+                <span id="requirements-count" class="requirements-count">0 / 8,000</span>
+              </p>
+              <p id="requirements-error" class="requirements-error" role="alert" hidden></p>
+            </div>
+
+            <div class="precheck-card" aria-label="Pre-interview check">
+              <div id="voice-row" class="field-group" hidden>
+                <label class="field-label" for="voice">Interviewer's voice</label>
+                <div class="voice-controls">
+                  <select id="voice" class="field"></select>
+                  <button type="button" id="voice-test" class="btn btn-compact">Test voice</button>
+                </div>
+              </div>
+
+              <div class="precheck-row">
+                <button type="button" id="mic-test" class="btn btn-compact" aria-pressed="false">Test mic</button>
+                <div id="mic-vu" class="vu-meter" role="meter" aria-label="Microphone input level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-level="0">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <span id="mic-vu-status" class="vu-status">Off</span>
+              </div>
+
+              <canvas id="mic-wave-precheck" class="wave-canvas" width="260" height="26" aria-hidden="true"></canvas>
+
+              <div class="precheck-row precheck-mirror">
+                <span class="field-label">Camera framing</span>
+                <button type="button" id="mirror-toggle" class="btn btn-compact" aria-pressed="true">Mirror camera: On</button>
+              </div>
+            </div>
+
+            <button type="submit" id="start" class="btn btn-primary btn-start">Start interview</button>
+          </form>
+
+          <div id="transcript" class="transcript" hidden></div>
+
+          <div id="loading-skeleton" class="loading-skeleton" aria-live="polite" aria-hidden="true">
+            <ol id="progress-steps" class="progress-steps"></ol>
+            <div class="skeleton-card" aria-hidden="true">
+              <span class="skeleton-speaker"></span>
+              <span class="skeleton-line skeleton-line-long"></span>
+              <span class="skeleton-line skeleton-line-med"></span>
+              <span class="skeleton-line skeleton-line-short"></span>
+            </div>
+          </div>
+        </section>
+
+        <form id="answer-form" class="answer-form" hidden>
+          <label class="visually-hidden" for="answer">Your answer</label>
+          <textarea id="answer" class="field answer-field" rows="2" placeholder="Your words appear here. You can also type."></textarea>
+          <button type="submit" id="send" class="btn btn-primary">Send</button>
+        </form>
+      </div>
+    </main>
 
     <section class="controls" aria-label="Interview controls">
       <div class="timer-block">
@@ -88,35 +232,24 @@
         <span id="timer-display" class="timer-value" role="timer" aria-labelledby="timer-label">00:00</span>
       </div>
 
-      <form id="setup" class="button-group setup">
-        <label class="visually-hidden" for="interview-request">Interview type</label>
-        <select id="interview-request" class="field">
-          <option value="repo">My repository</option>
-          <option value="Start an SDE coding interview">Coding</option>
-          <option value="Start an SDE system design interview">System design</option>
-          <option value="Start an AI and ML interview">AI and ML</option>
-          <option value="Start a behavioral interview">Behavioral</option>
-          <option value="Interview me on my resume">My resume</option>
-          <option value="Start GRE practice">GRE</option>
-          <option value="Practice spoken English with me">Spoken English</option>
-          <option value="Drill my weak spots">Weak spots</option>
-          <option value="custom">Custom topic</option>
-        </select>
-        <label class="visually-hidden" for="repo-source">Repository link or folder</label>
-        <input id="repo-source" class="field repo-field" type="text" autocomplete="off" spellcheck="false" placeholder="GitHub link or full folder path">
-        <button type="submit" id="start" class="btn btn-primary">Start interview</button>
-      </form>
+      <p id="setup-controls-hint" class="setup-controls-hint">Complete setup on the right to begin.</p>
 
-      <div id="session" class="button-group" hidden>
-        <button type="button" id="mic" class="btn btn-primary btn-mic">
+      <div id="session" class="button-group session-controls" hidden>
+        <button type="button" id="mic" class="btn btn-primary btn-mic" data-vad="0">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
           <span id="mic-label">Talk</span>
         </button>
+
+        <div class="mode-toggle" role="group" aria-label="Microphone mode">
+          <button type="button" id="mode-open-mic" class="mode-btn is-active" aria-pressed="true">Open mic</button>
+          <button type="button" id="mode-ptt" class="mode-btn" aria-pressed="false">Push-to-talk (Space)</button>
+        </div>
+
         <button type="button" id="end" class="btn">End interview</button>
         <button type="button" id="new" class="btn">Start over</button>
       </div>
 
-      <button type="button" id="camera-toggle" class="btn">Camera off</button>
+      <button type="button" id="camera-toggle" class="btn">Camera on</button>
     </section>
 
     <p id="status-line" class="status-line" role="status" aria-live="polite" aria-atomic="true"></p>
