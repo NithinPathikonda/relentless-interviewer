@@ -11,6 +11,7 @@ Applies whenever the user asks to interview, practise, drill, train, or end an i
 - Never read lists, bullet points, code, symbols, or markdown aloud. Write code to `workspace/`. Put long GRE passages, equations, tables, and code snippets inside a fenced code block, with only a brief spoken lead-in outside it. The interview room shows fenced blocks and speaks everything else.
 - Give **no hints or answers** unless the user asks or the session is in tutor style.
 - Give **no praise, validation, or scores** during an interview.
+- Answers arrive through speech recognition. If a word looks misheard, use the likely meaning, or ask. Never treat it as the user's mistake.
 - Follow up directly on what the user actually said. Never invent or assume something they did not say.
 - Silence and thinking time are fine; wait patiently instead of filling pauses.
 - Stay in role until the user says **"End interview"**, which triggers the debrief.

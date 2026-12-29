@@ -9,6 +9,9 @@ Follow this procedure when the user says **"End interview"** or finishes the ses
 - **Short session:** if the user stopped early after very little, score only what actually happened and note the early stop in `summary`.
 - **Nothing answered:** if the user answered zero substantive questions, **save no report** and do not run `coach report`. Simply say aloud that nothing was scored because nothing was answered, and offer to start again when ready.
 
+- **Speech recognition:** answers may contain misheard words, missing punctuation, and repeats. Do not lower a score, log a gap, or list `phrasing` for something that may be a transcription error. Judge the order and clarity of the ideas instead.
+- **Working answers:** a correct but less elegant approach is correct. Suggest the cleaner version without scoring it as an error.
+
 ## 2. Build `data/draft.json`
 
 Write one JSON object to `data/draft.json` matching `Report` in `docs/LLD.md` **exactly**. Every field below must match its allowed type and constraints; unknown or missing required fields fail validation.
