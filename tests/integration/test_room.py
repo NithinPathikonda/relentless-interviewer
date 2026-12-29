@@ -287,6 +287,9 @@ def test_closing_the_room_also_stops_agy(tmp_path: Path, closing: signal.Signals
                 break
             threading.Event().wait(0.01)
         process.send_signal(closing)
-        assert process.wait(timeout=5) == 0
+        try:
+            assert process.wait(timeout=5) == 0
+        finally:
+            process.kill()
     with pytest.raises(ProcessLookupError):
         os.kill(int(pid_file.read_text(encoding="utf-8")), 0)

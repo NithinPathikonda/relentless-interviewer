@@ -486,7 +486,7 @@ def _cmd_room(args: argparse.Namespace, home: Path) -> int:
     if not 0 <= port <= MAX_PORT:
         raise ValidationError("port", f"must be between 0 and {MAX_PORT}")
     # Closing the terminal window must also stop agy, just like Ctrl+C.
-    for closing in (signal.SIGHUP, signal.SIGTERM):
+    for closing in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
         signal.signal(closing, signal.default_int_handler)
     interviewer = AgyInterviewer(home)
     try:
