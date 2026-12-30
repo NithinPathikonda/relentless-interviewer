@@ -58,6 +58,8 @@
   const voiceEl = document.getElementById("voice");
   const voiceTestBtn = document.getElementById("voice-test");
   const accentEl = document.getElementById("accent");
+  const modeEl = document.getElementById("interview-mode");
+  const modeFieldGroupEl = document.getElementById("mode-field-group");
   const humanToggleEl = document.getElementById("human-voice-toggle");
   const humanStatusEl = document.getElementById("human-voice-status");
   const voiceStyleRowEl = document.getElementById("voice-style-row");
@@ -95,6 +97,12 @@
   const END_MESSAGE = "End interview";
   const SUPPORTED_ACCENTS = ["en-US", "en-GB", "en-IN", "en-AU"];
   const MAX_REQUIREMENTS_CHARS = 8000;
+  // The interviewer's rules for both modes are in AGENTS.md.
+  const MODE_REQUESTS = {
+    interview: "Session mode: Interview. Do not tell me whether an answer is right or wrong, and do not correct me, until the debrief.",
+    learn: "Session mode: Learn. After each of my answers, first say whether it was correct, partly right or not quite, give the right idea in one or two short sentences, then ask the next single question."
+  };
+  const DRILL_REQUEST = "Drill my weak spots";
   const HUMAN_PREFIX = "human:";
   const HUMAN_SPEAKERS = ["Aiden", "Ryan"];
   const VOICE_POLL_MS = 2000;
@@ -2003,6 +2011,8 @@
 
   function updateRepoField() {
     repoFieldGroupEl.hidden = requestEl.value !== "repo";
+    // The weak-spot drill is training, so it always corrects.
+    modeFieldGroupEl.hidden = requestEl.value === DRILL_REQUEST;
   }
 
   async function prepareRequest() {
@@ -2241,6 +2251,7 @@
   voicePaceEl.addEventListener("change", () => writeStorage("voice-pace", voicePaceEl.value));
   humanToggleEl.addEventListener("click", toggleHumanVoice);
   accentEl.addEventListener("change", () => writeStorage("accent", accentEl.value));
+  modeEl.addEventListener("change", () => writeStorage("interview-mode", modeEl.value));
 
   voiceTestBtn.addEventListener("click", async () => {
     unlockAudio();
@@ -2278,6 +2289,8 @@
     try {
       await modelsReady;
       const { message, loadingMode } = await prepareRequest();
+      // The mode goes first: everything under the requirements heading is content, not instructions.
+      const opening = requestEl.value === DRILL_REQUEST ? message : `${MODE_REQUESTS[modeEl.value]}\n\n${message}`;
       const typed = requirementsEl.value.trim();
       const choice = requestEl.selectedOptions[0].text;
       const usesTopic = typed && (requestEl.value === "custom" || !repoEl.value.trim());
@@ -2288,7 +2301,7 @@
       }
       startTimer();
       send(
-        message,
+        opening,
         usesTopic && ["custom", "repo"].includes(requestEl.value)
           ? typed
           : [choice === "My repository" ? repoEl.value.trim() : choice, typed].filter(Boolean).join("\n"),
@@ -2368,6 +2381,7 @@
   applySoundEnabled(readStorage("arena-sound") === "true");
   applyUiMode(readStorage("room-ui-mode") === "arena" ? "arena" : "studio", false);
   applyAccent(readStorage("accent") || defaultAccent());
+  modeEl.value = readStorage("interview-mode") === "learn" ? "learn" : "interview";
   updateRepoField();
   updateRequirementsCount();
   updateUsageSummary();

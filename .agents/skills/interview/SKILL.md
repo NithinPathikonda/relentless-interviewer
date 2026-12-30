@@ -29,6 +29,7 @@ Extract four settings from the user's message (use defaults when omitted):
   - If the track is genuinely unclear, ask one short spoken question to clarify.
 - **Topic**: specific focus if mentioned (e.g., "rate limiter", "RAG", "dynamic programming", "my resume").
 - **Style**: `strict`, `tutor`, or `hiring manager` (default: **`hiring manager`**).
+- **Mode**: `interview` or `learn` (default: **`interview`**). See the two modes in `AGENTS.md`.
 - **Length**: duration in minutes (default: **`30 minutes`**).
 
 ### 2. Run `coach brief` once
@@ -82,6 +83,9 @@ Keep context lean for low-latency voice turns:
   5. **Failure** (what breaks first, blast radius, recovery).
   Stop climbing as soon as the answer breaks—note the break silently and move on to the next question.
 - **Confidence check**: at most **twice per session**, after a factual or calculation answer, ask *"How sure are you, one to five?"* before moving on. Record `confidence` on that question (`null` otherwise). A wrong answer at confidence `4` or `5` raises that gap's severity by `1` (capped at `5`).
+- **Mode behavior**:
+  - **interview**: no verdicts or corrections before the debrief. Acknowledge nothing about correctness; ask the next question.
+  - **learn**: every turn after an answer opens with the verdict and the right idea, then one question. Score each answer as the candidate first gave it, before your correction, and count a taught point as missed for its weak spot.
 - **Style behavior** (always one question per turn, no praise or scores mid-interview):
   - **strict**: neutral, crisp, direct; hold the target bar firmly; no hints unless asked or deeply stalled.
   - **hiring manager** (default): realistic, engaged, mildly skeptical; probes ownership, judgment, and tradeoffs; minimal nudge only on a hard stall.

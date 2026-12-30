@@ -57,6 +57,7 @@ The page shows the model, the tokens used by this interview, and what is left of
 | No repeated questions | Recent questions are supplied at the start and avoided | `coach` |
 | Deeper follow-ups | Clarify, justify, edge case, scale or change, failure. It stops where the answer breaks | Skills |
 | Scores you can compare | Each track has fixed scoring areas, and every score needs a quote or fact as evidence | Skills and `coach` |
+| Interview or Learn | Interview holds all feedback for the debrief; Learn says after each answer whether it was right | Room page and skills |
 | Confidence check | Sometimes asks how sure you are before moving on. Confident mistakes are treated as more serious | Skills |
 | Real understanding | A returning weak spot is tested with a new scenario, not the old wording | Skills |
 
