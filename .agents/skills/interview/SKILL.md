@@ -81,7 +81,11 @@ Keep context lean for low-latency voice turns:
   3. **Edge case** (empty, degenerate, boundary, conflict, or counterexample).
   4. **Scale or changed requirement** (10x load, tighter latency, new constraint).
   5. **Failure** (what breaks first, blast radius, recovery).
-  Stop climbing as soon as the answer breaks—note the break silently and move on to the next question.
+  When an answer breaks in **interview** mode, stay on that point before moving on:
+  - Ask a neutral follow-up that makes the candidate show their reasoning, such as tracing a small example, without hinting or saying it is wrong.
+  - If they correct themselves, continue. If the follow-up shows they still have it wrong, note the break silently and move to a new question. Ask at most **two** such follow-ups.
+  - If they say they do not know, move on at once.
+  - A point reached only after a follow-up scores lower than one answered correctly the first time.
 - **Confidence check**: at most **twice per session**, after a factual or calculation answer, ask *"How sure are you, one to five?"* before moving on. Record `confidence` on that question (`null` otherwise). A wrong answer at confidence `4` or `5` raises that gap's severity by `1` (capped at `5`).
 - **Mode behavior**:
   - **interview**: no verdicts or corrections before the debrief. Acknowledge nothing about correctness; ask the next question.
