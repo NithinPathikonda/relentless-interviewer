@@ -1,8 +1,9 @@
 """Port protocols defining the boundary between services and adapters."""
 
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
 from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 from pathlib import Path
 from types import TracebackType
 from typing import Protocol, Self
@@ -198,4 +199,54 @@ class RepoLibrary(Protocol):
 
     def fetch(self, source: str) -> Path:
         """Copy the repository at a link or folder and return the copy's path."""
+        ...
+
+
+class VoiceState(StrEnum):
+    """What the local voice is doing."""
+
+    OFF = "off"
+    LOADING = "loading"
+    READY = "ready"
+    SPEAKING = "speaking"
+    SLEEPING = "sleeping"
+    FAILED = "failed"
+    NOT_INSTALLED = "not_installed"
+
+
+@dataclass(frozen=True)
+class VoiceStatus:
+    """The voice switch, its state and the memory it holds."""
+
+    enabled: bool
+    state: VoiceState
+    memory_gb: float | None = None
+    reason: str | None = None
+
+
+class Speaker(Protocol):
+    """A human-sounding voice on this computer."""
+
+    def status(self) -> VoiceStatus:
+        """Say whether the voice is on and what it is doing."""
+        ...
+
+    def set_enabled(self, enabled: bool) -> None:
+        """Switch the voice on or off and remember it."""
+        ...
+
+    def wake(self) -> None:
+        """Start loading if the voice is on and installed."""
+        ...
+
+    def sleep(self) -> None:
+        """Free the voice's memory until it is needed again."""
+        ...
+
+    def speak(self, text: str, speaker: str, style: str, pace: str) -> Generator[bytes]:
+        """Return speech as pieces of audio, as it is made."""
+        ...
+
+    def close(self) -> None:
+        """Stop for good."""
         ...
