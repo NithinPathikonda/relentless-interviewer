@@ -29,6 +29,14 @@
           <button type="button" id="mode-arena-btn" class="mode-btn" aria-pressed="false">Arena</button>
         </div>
 
+        <div class="human-voice">
+          <button type="button" id="human-voice-toggle" class="btn btn-compact human-voice-switch" role="switch" aria-checked="false" aria-describedby="human-voice-status" disabled>
+            <span class="switch-track" aria-hidden="true"></span>
+            Human voice
+          </button>
+          <span id="human-voice-status" class="human-voice-status" role="status">Checking</span>
+        </div>
+
         <button type="button" id="sound-toggle" class="btn btn-compact sound-btn" aria-pressed="false" title="Toggle subtle synthesized UI chimes">Sound off</button>
 
         <div class="usage-popover-wrap">
@@ -185,11 +193,42 @@
             </div>
 
             <div class="precheck-card" aria-label="Pre-interview check">
-              <div id="voice-row" class="field-group" hidden>
-                <label class="field-label" for="voice">Interviewer's voice</label>
-                <div class="voice-controls">
-                  <select id="voice" class="field"></select>
-                  <button type="button" id="voice-test" class="btn btn-compact">Test voice</button>
+              <div class="precheck-voice-grid">
+                <div id="voice-row" class="field-group" hidden>
+                  <label class="field-label" for="voice">Interviewer's voice</label>
+                  <div class="voice-controls">
+                    <select id="voice" class="field"></select>
+                    <button type="button" id="voice-test" class="btn btn-compact">Test voice</button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="accent">Your accent</label>
+                  <select id="accent" class="field">
+                    <option value="en-US">US</option>
+                    <option value="en-GB">UK</option>
+                    <option value="en-IN">India</option>
+                    <option value="en-AU">Australia</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="voice-style-row" class="precheck-style-grid" hidden>
+                <div class="field-group">
+                  <label class="field-label" for="voice-style">Speaking style</label>
+                  <select id="voice-style" class="field">
+                    <option value="natural">Natural</option>
+                    <option value="friendly">Friendly</option>
+                    <option value="strict">Strict</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="voice-pace">Speed</label>
+                  <select id="voice-pace" class="field">
+                    <option value="slower">Slower</option>
+                    <option value="normal" selected>Normal</option>
+                    <option value="faster">Faster</option>
+                  </select>
                 </div>
               </div>
 

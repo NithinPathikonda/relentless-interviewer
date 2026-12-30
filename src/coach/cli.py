@@ -18,6 +18,7 @@ from coach.adapters.markdown import MarkdownReportWriter, MarkdownWeakSpotWriter
 from coach.adapters.repos import GitRepoLibrary
 from coach.adapters.runner import DEFAULT_TIMEOUT_SECONDS, run_solution
 from coach.adapters.sqlite import SQLiteUnitOfWork
+from coach.adapters.voice import QwenSpeaker
 from coach.domain.errors import (
     AgentError,
     CoachError,
@@ -489,8 +490,11 @@ def _cmd_room(args: argparse.Namespace, home: Path) -> int:
     for closing in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
         signal.signal(closing, signal.default_int_handler)
     interviewer = AgyInterviewer(home)
+    speaker = QwenSpeaker(home)
     try:
-        server = RoomServer(home / "room", interviewer, _repo_library(home), AgyAccount(home), port)
+        server = RoomServer(
+            home / "room", interviewer, _repo_library(home), AgyAccount(home), speaker, port
+        )
     except OSError as exc:
         raise AgentError(
             f"Could not open port {port}: {exc.strerror}. "
@@ -506,6 +510,10 @@ def _cmd_room(args: argparse.Namespace, home: Path) -> int:
     except KeyboardInterrupt:
         print("\nInterview room closed.")
     finally:
+        # A second Ctrl+C must not interrupt the cleanup and leave a process behind.
+        for closing in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+            signal.signal(closing, signal.SIG_IGN)
+        speaker.close()
         interviewer.close()
     return EXIT_OK
 

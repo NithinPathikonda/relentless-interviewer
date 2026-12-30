@@ -16,6 +16,18 @@ A voice-first AI interviewer that runs in the Antigravity CLI (`agy`), interview
 
 You can type at any time. To use Antigravity in the terminal instead, run `./start.sh --terminal`.
 
+## Human voice (optional, Apple Silicon)
+
+A natural-sounding interviewer that runs on your Mac, with Qwen3-TTS.
+
+1. Install it once (about 3 GB): `./start.sh --setup-voice`
+2. Run `./start.sh` and switch **Human voice** on at the top of the page.
+3. Pick **Aiden** or **Ryan**, a speaking style and a speed, then select **Test voice**.
+
+While it is on it holds about 3 to 4 GB of memory. It frees that after the debrief, after 10 minutes of silence, when you switch it off, and when the room closes. The browser voice is used whenever it is not ready. Closing only the browser tab does not close the room; press **Ctrl+C** in the terminal.
+
+Choose **Your accent** beside the voice so Chrome recognises your speech better.
+
 ## Personal materials (`materials/`)
 
 Drop files you want to be interviewed on into `materials/` (kept private and ignored by Git):
@@ -50,7 +62,7 @@ After each debrief, a full Markdown report is saved in `reports/` (named `YYYY-M
 ## Limits to keep in mind
 
 - **Antigravity quota:** if your quota resets mid-interview, continue the same conversation afterward and end it normally.
-- **Privacy:** video never leaves your browser. Chrome sends your speech to Google to turn it into text, and your answers and any file the agent reads go to Google through Antigravity.
+- **Privacy:** video never leaves your browser, and the human voice runs on your Mac. Chrome sends your speech to Google to turn it into text, and your answers and any file the agent reads go to Google through Antigravity.
 - **Speech metrics:** filler-word and pacing notes are approximate impressions from transcripts, not acoustic measurements.
 - **Code runner:** `coach run` enforces a time limit, not a security sandbox — run only your own code.
 
@@ -59,6 +71,7 @@ After each debrief, a full Markdown report is saved in `reports/` (named `YYYY-M
 - **`uv` or `agy` not found:** install the missing tool and ensure it is on your `PATH`.
 - **Microphone not working:** use Chrome, allow the microphone from the icon beside the address bar, and turn Chrome on in System Settings > Privacy & Security > Microphone. You can always type.
 - **"The room may already be running":** close the other terminal, or run `./start.sh --port 9000`.
+- **Human voice says Failed:** see `data/voice.log`, then switch it off and on.
 - **Database error:** `coach` never deletes or overwrites a damaged `data/coach.db`; inspect or restore your backup before retrying.
 
 ## Developer checks

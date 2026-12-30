@@ -57,6 +57,12 @@
   const voiceRowEl = document.getElementById("voice-row");
   const voiceEl = document.getElementById("voice");
   const voiceTestBtn = document.getElementById("voice-test");
+  const accentEl = document.getElementById("accent");
+  const humanToggleEl = document.getElementById("human-voice-toggle");
+  const humanStatusEl = document.getElementById("human-voice-status");
+  const voiceStyleRowEl = document.getElementById("voice-style-row");
+  const voiceStyleEl = document.getElementById("voice-style");
+  const voicePaceEl = document.getElementById("voice-pace");
   const micTestBtn = document.getElementById("mic-test");
   const micVuEl = document.getElementById("mic-vu");
   const micVuStatusEl = document.getElementById("mic-vu-status");
@@ -87,7 +93,13 @@
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
   const END_MESSAGE = "End interview";
+  const SUPPORTED_ACCENTS = ["en-US", "en-GB", "en-IN", "en-AU"];
   const MAX_REQUIREMENTS_CHARS = 8000;
+  const HUMAN_PREFIX = "human:";
+  const HUMAN_SPEAKERS = ["Aiden", "Ryan"];
+  const VOICE_POLL_MS = 2000;
+  const SPEECH_RATE = 24000;
+  const FIRST_AUDIO_TIMEOUT_MS = 4000;
   const PIP_STATUS_LABELS = {
     setup: "Ready",
     thinking: "Thinking",
@@ -116,6 +128,13 @@
   let limitsCheckedAt = 0;
   let speechTimeoutId = null;
   let utterance = null;
+  let humanVoice = { enabled: false, state: "off", memory_gb: null, reason: null };
+  let humanAbort = null;
+  let humanContext = null;
+  let humanSources = [];
+  let humanPlaying = false;
+  let resumeWithBrowser = null;
+  let serverDown = false;
   let micMode = "open"; // open | ptt
   let pttHeld = false;
 
@@ -1077,6 +1096,12 @@
     endBtn.hidden = ended;
     micBtn.classList.toggle("is-listening", next === "listening");
     micBtn.classList.toggle("is-ptt-held", pttHeld);
+    if (serverDown) {
+      micBtn.disabled = true;
+      sendBtn.disabled = true;
+      endBtn.disabled = true;
+      modelEl.disabled = true;
+    }
     updateMicLabel();
     updateHud();
     if (uiMode === "arena" && prefersReducedMotion()) {
@@ -1267,14 +1292,157 @@
       .sort((a, b) => voiceRank(a) - voiceRank(b));
   }
 
+  function humanOffered() {
+    return humanVoice.enabled && humanVoice.state !== "not_installed";
+  }
+
+  function voiceGroup(label, options) {
+    const group = document.createElement("optgroup");
+    group.label = label;
+    group.append(...options);
+    return group;
+  }
+
   function updateVoiceList() {
     const voices = usableVoices();
-    const wanted = readStorage("voice");
-    voiceEl.replaceChildren(...voices.map((voice) => new Option(`${voice.name} (${voice.lang})`, voice.voiceURI)));
-    if (voices.some((voice) => voice.voiceURI === wanted)) {
+    const browser = voices.map((voice) => new Option(`${voice.name} (${voice.lang})`, voice.voiceURI));
+    const human = humanOffered()
+      ? HUMAN_SPEAKERS.map((name) => new Option(`${name} (on this Mac)`, HUMAN_PREFIX + name))
+      : [];
+    voiceEl.replaceChildren(...(human.length
+      ? [voiceGroup("Human voice", human), voiceGroup("Browser voices", browser)]
+      : browser));
+    const wantedHuman = readStorage("human-voice") || HUMAN_PREFIX + HUMAN_SPEAKERS[0];
+    const wanted = human.length && wantedHuman !== "browser" ? wantedHuman : readStorage("voice");
+    if ([...voiceEl.options].some((option) => option.value === wanted)) {
       voiceEl.value = wanted;
     }
-    voiceRowEl.hidden = voices.length === 0;
+    voiceRowEl.hidden = voiceEl.options.length === 0;
+    voiceStyleRowEl.hidden = human.length === 0;
+  }
+
+  function chooseVoice() {
+    if (voiceEl.value.startsWith(HUMAN_PREFIX)) {
+      writeStorage("human-voice", voiceEl.value);
+      return;
+    }
+    writeStorage("voice", voiceEl.value);
+    if (humanOffered()) {
+      writeStorage("human-voice", "browser");
+    }
+  }
+
+  function browserVoice() {
+    const voices = usableVoices();
+    const wanted = voiceEl.value.startsWith(HUMAN_PREFIX) ? readStorage("voice") : voiceEl.value;
+    return voices.find((item) => item.voiceURI === wanted) || voices[0];
+  }
+
+  function usesHumanVoice() {
+    return voiceEl.value.startsWith(HUMAN_PREFIX) && humanOffered();
+  }
+
+  function renderHumanVoice() {
+    const { enabled, state: voiceState, memory_gb: memory, reason } = humanVoice;
+    const memoryText = memory ? `, ${memory} GB` : "";
+    const labels = {
+      off: "Off",
+      loading: "Loading",
+      ready: `Ready${memoryText}`,
+      speaking: "Speaking",
+      sleeping: "Sleeping (memory freed)",
+      failed: `Failed: ${reason}`,
+      not_installed: "Not installed. Run ./start.sh --setup-voice",
+      server_stopped: "Server stopped. Run ./start.sh to open it again."
+    };
+    let label = humanPlaying ? "Speaking" : labels[voiceState];
+    if (serverDown) {
+      label = labels.server_stopped;
+    }
+    if (humanStatusEl.textContent !== label) {
+      humanStatusEl.textContent = label;
+    }
+    humanStatusEl.classList.toggle("is-problem", serverDown || voiceState === "failed");
+    const on = enabled && voiceState !== "not_installed";
+    humanToggleEl.setAttribute("aria-checked", String(on));
+    humanToggleEl.disabled = serverDown || voiceState === "not_installed";
+  }
+
+  function setHumanVoice(status) {
+    const offered = humanOffered();
+    if (status.state === "ready" && statusLineEl.textContent.startsWith("Loading the human voice")) {
+      announce("The human voice is ready.");
+    }
+    humanVoice = status;
+    if (offered !== humanOffered()) {
+      updateVoiceList();
+    }
+    renderHumanVoice();
+  }
+
+  function stopForServerLoss(message) {
+    serverDown = true;
+    pttHeld = false;
+    stopListening();
+    stopSpeaking();
+    stopLoadingSkeleton();
+    for (const control of [startBtn, micBtn, sendBtn, endBtn, newBtn, modelEl, voiceTestBtn, humanToggleEl]) {
+      control.disabled = true;
+    }
+    renderHumanVoice();
+    announce(message);
+  }
+
+  async function pollHumanVoice() {
+    try {
+      setHumanVoice(await request("/api/voice"));
+    } catch (error) {
+      // A network failure means the server has gone; a refusal means it was restarted.
+      stopForServerLoss(error instanceof TypeError
+        ? "Server stopped. Run ./start.sh to open it again."
+        : "The server restarted. Reload this page.");
+      return;
+    }
+    window.setTimeout(pollHumanVoice, VOICE_POLL_MS);
+  }
+
+  async function controlVoice(path, body = {}) {
+    try {
+      setHumanVoice(await post(path, body));
+    } catch (error) {
+      announce(describeError(error));
+    }
+  }
+
+  function wakeHumanVoice() {
+    if (usesHumanVoice()) {
+      controlVoice("/api/voice/wake");
+    }
+  }
+
+  async function toggleHumanVoice() {
+    const enabled = !humanVoice.enabled;
+    if (enabled) {
+      writeStorage("human-voice", HUMAN_PREFIX + HUMAN_SPEAKERS[0]);
+    }
+    const resume = enabled ? null : resumeWithBrowser;
+    if (resume) {
+      stopAudio();
+    }
+    await controlVoice("/api/voice", { enabled });
+    updateVoiceList();
+    if (enabled && state !== "setup") {
+      wakeHumanVoice();
+    }
+    resume?.();
+  }
+
+  function unlockAudio() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!humanContext && AudioCtx) {
+      humanContext = new AudioCtx();
+    }
+    humanContext?.resume().catch(() => {});
   }
 
   function spokenText(text) {
@@ -1300,18 +1468,167 @@
     return chunks;
   }
 
-  function stopSpeaking() {
+  function stopAudio() {
     speechId += 1;
     window.clearTimeout(speechTimeoutId);
     interviewerPipEl.dataset.vad = "0";
+    humanAbort?.abort();
+    humanAbort = null;
+    for (const source of humanSources) {
+      source.stop();
+    }
+    humanSources = [];
+    humanPlaying = false;
+    renderHumanVoice();
     window.speechSynthesis?.cancel();
+  }
+
+  function stopSpeaking() {
+    resumeWithBrowser = null;
+    stopAudio();
   }
 
   function speak(text, onDone) {
     stopSpeaking();
-    const id = speechId;
-    const voice = usableVoices().find((item) => item.voiceURI === voiceEl.value) || usableVoices()[0];
     const chunks = speechChunks(spokenText(text));
+    if (usesHumanVoice() && humanContext && chunks.length > 0) {
+      speakHuman(chunks, onDone);
+    } else {
+      speakBrowser(chunks, onDone);
+    }
+  }
+
+  function playSamples(bytes, startAt) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const buffer = humanContext.createBuffer(1, bytes.byteLength / 2, SPEECH_RATE);
+    const channel = buffer.getChannelData(0);
+    for (let index = 0; index < channel.length; index += 1) {
+      channel[index] = view.getInt16(index * 2, true) / 32768;
+    }
+    const source = humanContext.createBufferSource();
+    source.buffer = buffer;
+    source.connect(humanContext.destination);
+    const when = Math.max(startAt, humanContext.currentTime + 0.05);
+    source.start(when);
+    humanSources.push(source);
+    return when + buffer.duration;
+  }
+
+  // The server sends length-prefixed pieces; an empty one means the sentence is complete.
+  async function playSentence(text, id, startAt) {
+    const controller = new AbortController();
+    humanAbort = controller;
+    let timer = window.setTimeout(() => controller.abort(), FIRST_AUDIO_TIMEOUT_MS);
+    let endsAt = startAt;
+    try {
+      const response = await fetch("/api/speech", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Room-Token": token },
+        body: JSON.stringify({
+          text,
+          voice: voiceEl.value.slice(HUMAN_PREFIX.length),
+          style: voiceStyleEl.value,
+          pace: voicePaceEl.value
+        }),
+        signal: controller.signal
+      });
+      if (!response.ok) {
+        return { complete: false, endsAt };
+      }
+      const reader = response.body.getReader();
+      let pending = new Uint8Array(0);
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done || id !== speechId) {
+          return { complete: false, endsAt };
+        }
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => controller.abort(), FIRST_AUDIO_TIMEOUT_MS);
+        const joined = new Uint8Array(pending.length + value.length);
+        joined.set(pending);
+        joined.set(value, pending.length);
+        pending = joined;
+        while (pending.length >= 4) {
+          const size = new DataView(pending.buffer, pending.byteOffset).getUint32(0);
+          if (size === 0) {
+            return { complete: true, endsAt };
+          }
+          if (pending.length < 4 + size) {
+            break;
+          }
+          endsAt = playSamples(pending.slice(4, 4 + size), endsAt);
+          if (!humanPlaying) {
+            humanPlaying = true;
+            interviewerPipEl.dataset.vad = "2";
+            renderHumanVoice();
+          }
+          pending = pending.slice(4 + size);
+        }
+      }
+    } catch {
+      return { complete: false, endsAt };
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  function afterPlayback(endsAt, id, action) {
+    const remaining = Math.max(0, (endsAt - humanContext.currentTime) * 1000);
+    speechTimeoutId = window.setTimeout(() => {
+      if (id === speechId) {
+        humanPlaying = false;
+        humanSources = [];
+        interviewerPipEl.dataset.vad = "0";
+        renderHumanVoice();
+        action();
+      }
+    }, remaining);
+  }
+
+  async function speakHuman(chunks, onDone) {
+    const id = speechId;
+    await humanContext.resume().catch(() => {});
+    let endsAt = 0;
+    const starts = [];
+    const fromHere = () => {
+      const now = humanContext.currentTime;
+      const current = Math.max(0, starts.findLastIndex((start) => start <= now));
+      speakBrowser(chunks.slice(current), onDone);
+    };
+    resumeWithBrowser = fromHere;
+    for (let index = 0; index < chunks.length; index += 1) {
+      starts.push(Math.max(endsAt, humanContext.currentTime));
+      const result = await playSentence(chunks[index], id, endsAt);
+      if (id !== speechId) {
+        return;
+      }
+      endsAt = result.endsAt;
+      if (!result.complete) {
+        try {
+          await request("/api/voice");
+        } catch {
+          return; // The room has closed: stay silent and let the status check report it.
+        }
+        if (id !== speechId) {
+          return;
+        }
+        afterPlayback(endsAt, id, () => {
+          resumeWithBrowser = null;
+          announce("The human voice is not ready, so the browser voice is speaking.");
+          speakBrowser(chunks.slice(index), onDone);
+        });
+        return;
+      }
+    }
+    afterPlayback(endsAt, id, () => {
+      resumeWithBrowser = null;
+      onDone(false);
+    });
+  }
+
+  function speakBrowser(chunks, onDone) {
+    const id = speechId;
+    const voice = browserVoice();
     if (!window.speechSynthesis || !voice || chunks.length === 0) {
       onDone(!voice);
       return;
@@ -1378,7 +1695,19 @@
     announce("Interrupted. Listening now.");
   }
 
+  function defaultAccent() {
+    const browserLang = (navigator.language || "").toLowerCase();
+    return SUPPORTED_ACCENTS.find((code) => code.toLowerCase() === browserLang) || "en-US";
+  }
+
+  function applyAccent(code) {
+    accentEl.value = SUPPORTED_ACCENTS.includes(code) ? code : defaultAccent();
+  }
+
   function startListening() {
+    if (serverDown) {
+      return;
+    }
     if (!Recognition) {
       setState("ready");
       announce("This browser cannot turn speech into text. Use Chrome, or type your answer.");
@@ -1388,7 +1717,7 @@
     stopListening();
     const active = new Recognition();
     recognition = active;
-    active.lang = navigator.language || "en-US";
+    active.lang = accentEl.value || defaultAccent();
     active.continuous = true;
     active.interimResults = true;
     heardText = answerEl.value.trim();
@@ -1540,6 +1869,7 @@
     pttHeld = false;
     stopListening();
     stopSpeaking();
+    wakeHumanVoice();
     clearCaptionBar();
     answerEl.value = "";
     const turn = addTurn("You", shownText);
@@ -1605,6 +1935,7 @@
         }
         if (ended) {
           setState("ready");
+          controlVoice("/api/voice/sleep");
           announce("Interview finished. Your rubric scorecard is shown and the full report is in reports/.");
         } else if (micMode === "open") {
           startListening();
@@ -1730,6 +2061,9 @@
     clearCaptionBar();
     try {
       await post("/api/reset", {});
+      if (ended) {
+        await controlVoice("/api/voice/sleep");
+      }
     } catch {
       announce("Could not start over. Run ./start.sh again, then reload this page.");
       return false;
@@ -1752,6 +2086,7 @@
   }
 
   async function startSpacedRepetitionDrill() {
+    unlockAudio();
     const ok = await resetSession(true);
     if (!ok) {
       return;
@@ -1898,9 +2233,24 @@
     }
   });
 
-  voiceEl.addEventListener("change", () => writeStorage("voice", voiceEl.value));
+  voiceEl.addEventListener("change", () => {
+    chooseVoice();
+    wakeHumanVoice();
+  });
+  voiceStyleEl.addEventListener("change", () => writeStorage("voice-style", voiceStyleEl.value));
+  voicePaceEl.addEventListener("change", () => writeStorage("voice-pace", voicePaceEl.value));
+  humanToggleEl.addEventListener("click", toggleHumanVoice);
+  accentEl.addEventListener("change", () => writeStorage("accent", accentEl.value));
 
-  voiceTestBtn.addEventListener("click", () => {
+  voiceTestBtn.addEventListener("click", async () => {
+    unlockAudio();
+    if (usesHumanVoice()) {
+      await controlVoice("/api/voice/wake");
+      if (humanVoice.state === "loading") {
+        announce("Loading the human voice. Select Test voice again when it says Ready.");
+        return;
+      }
+    }
     announce("Playing the voice.");
     speak("Hello. I will be your interviewer today. How would you find the longest substring without repeating characters?", (failed) => {
       announce(failed ? "That voice could not play. Choose another one." : "If that sounded clear, you are ready to start.");
@@ -1923,6 +2273,8 @@
   setupEl.addEventListener("submit", async (event) => {
     event.preventDefault();
     startBtn.disabled = true;
+    unlockAudio();
+    wakeHumanVoice();
     try {
       await modelsReady;
       const { message, loadingMode } = await prepareRequest();
@@ -2015,12 +2367,16 @@
   applyMicMode(readStorage("mic-mode") === "ptt" ? "ptt" : "open");
   applySoundEnabled(readStorage("arena-sound") === "true");
   applyUiMode(readStorage("room-ui-mode") === "arena" ? "arena" : "studio", false);
+  applyAccent(readStorage("accent") || defaultAccent());
   updateRepoField();
   updateRequirementsCount();
   updateUsageSummary();
   drawIdleWaveform(micWavePrecheckEl);
   drawIdleWaveform(micWaveLiveEl);
   setState("setup");
+  voiceStyleEl.value = readStorage("voice-style") || "natural";
+  voicePaceEl.value = readStorage("voice-pace") || "normal";
+  pollHumanVoice();
 
   const modelsReady = post("/api/reset", {}).then(loadModels).catch((error) => {
     modelEl.replaceChildren(new Option("Default model", ""));
