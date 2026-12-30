@@ -99,7 +99,7 @@
   const MAX_REQUIREMENTS_CHARS = 8000;
   // The interviewer's rules for both modes are in AGENTS.md.
   const MODE_REQUESTS = {
-    interview: "Session mode: Interview. Do not tell me whether an answer is right or wrong, and do not correct me, until the debrief.",
+    interview: "Session mode: Interview. Do not tell me whether an answer is right or wrong, and do not correct me, until the debrief. If an answer of mine is wrong or unclear, ask a follow-up on the same point, and move to a new question only once you are sure I have it wrong or I have corrected it.",
     learn: "Session mode: Learn. After each of my answers, first say whether it was correct, partly right or not quite, give the right idea in one or two short sentences, then ask the next single question."
   };
   const DRILL_REQUEST = "Drill my weak spots";
