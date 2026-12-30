@@ -14,6 +14,8 @@ A voice-first AI interviewer that runs in the Antigravity CLI (`agy`), interview
 4. Listen to the question, then talk. The microphone opens by itself and stays open while you think. Select **Send answer** when you finish.
 5. Select **End interview** for your scored debrief.
 
+Choose a **Mode** before you start. **Interview** behaves like a real interviewer and gives feedback only at the end. **Learn** says after each answer whether you were right and why. The weak-spot drill always corrects you.
+
 You can type at any time. To use Antigravity in the terminal instead, run `./start.sh --terminal`.
 
 ## Human voice (optional, Apple Silicon)

@@ -134,6 +134,7 @@ After each committed change the weak-spot Markdown is regenerated. If that write
 - The page asks for one sentence at a time, plays pieces with Web Audio as they arrive, and uses the browser voice from the first sentence that fails. It checks `/api/voice` every 2 seconds.
 - Every request needs the exact `Host`. Every `POST` also needs the token header and, when present, the matching `Origin`. Bodies are limited to 64 KB.
 - Page states: setup, thinking, speaking, listening, ready. The microphone opens after each spoken question and stays open through pauses until the answer is sent.
+- The first message of a session starts with the chosen mode, Interview or Learn, above any user requirements. The weak-spot drill has no mode, because it always teaches.
 - Fenced blocks in a reply are shown but not spoken. If a turn fails, the answer returns to the text box.
 
 ## CLI (`coach/cli.py`)
