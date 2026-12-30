@@ -2,13 +2,14 @@
 
 import json
 import secrets
+from contextlib import suppress
 from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from coach.domain.errors import AgentError, ValidationError
-from coach.ports import Interviewer, ModelAccount, RepoLibrary
+from coach.ports import Interviewer, ModelAccount, RepoLibrary, Speaker
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -38,12 +39,13 @@ class RoomServer(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 - one argument per collaborator
         self,
         room_dir: Path,
         interviewer: Interviewer,
         repos: RepoLibrary,
         account: ModelAccount,
+        speaker: Speaker,
         port: int = DEFAULT_PORT,
     ) -> None:
         """Listen on this computer only, with a fresh secret for the page."""
@@ -51,6 +53,7 @@ class RoomServer(ThreadingHTTPServer):
         self.interviewer = interviewer
         self.repos = repos
         self.account = account
+        self.speaker = speaker
         self.token = secrets.token_urlsafe(32)
         super().__init__((HOST, port), _RoomHandler)
 
@@ -66,6 +69,9 @@ class _RoomHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path in {"/api/models", "/api/limits"}:
             self._report_account()
+            return
+        if self.path == "/api/voice":
+            self._report_voice()
             return
         page = _PAGES.get(self.path)
         if not self._has_local_host() or page is None:
@@ -109,8 +115,66 @@ class _RoomHandler(BaseHTTPRequestHandler):
             self._change_model()
         elif self.path == "/api/repo":
             self._copy_repo()
+        elif self.path in {"/api/voice", "/api/voice/wake", "/api/voice/sleep"}:
+            self._control_voice()
+        elif self.path == "/api/speech":
+            self._speak()
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+
+    def _report_voice(self) -> None:
+        if not self._is_from_our_page():
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": "Reload the page and try again."})
+            return
+        self._send_json(HTTPStatus.OK, asdict(self.server.speaker.status()))
+
+    def _control_voice(self) -> None:
+        body = self._read_object()
+        if body is None:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Send a JSON object."})
+            return
+        if self.path == "/api/voice/wake":
+            self.server.speaker.wake()
+        elif self.path == "/api/voice/sleep":
+            self.server.speaker.sleep()
+        elif isinstance(enabled := body.get("enabled"), bool):
+            self.server.speaker.set_enabled(enabled)
+        else:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Say whether the voice is on."})
+            return
+        self._send_json(HTTPStatus.OK, asdict(self.server.speaker.status()))
+
+    def _speak(self) -> None:
+        """Stream audio as length-prefixed pieces; an empty piece means it is complete."""
+        body = self._read_object() or {}
+        values = [body.get(name) for name in ("text", "voice", "style", "pace")]
+        text, voice, style, pace = (v.strip() if isinstance(v, str) else "" for v in values)
+        try:
+            pieces = self.server.speaker.speak(text, voice, style, pace)
+            first = next(pieces, b"")
+        except ValidationError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc.message)})
+            return
+        except AgentError as exc:
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": exc.message})
+            return
+        # No length is known in advance, so the closing connection ends the response.
+        try:
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/octet-stream")
+            for name, value in _SECURITY_HEADERS.items():
+                self.send_header(name, value)
+            self.end_headers()
+            piece = first
+            with suppress(AgentError):
+                while piece:
+                    self.wfile.write(len(piece).to_bytes(4, "big") + piece)
+                    piece = next(pieces, b"")
+                self.wfile.write(bytes(4))
+        except ConnectionError:
+            self.close_connection = True
+        finally:
+            pieces.close()
 
     def _reset(self) -> None:
         try:
@@ -153,6 +217,11 @@ class _RoomHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, {"reply": reply.text, "total_tokens": reply.total_tokens})
 
     def _read_text(self) -> str | None:
+        body = self._read_object()
+        text = None if body is None else body.get("text")
+        return text.strip() or None if isinstance(text, str) else None
+
+    def _read_object(self) -> dict[str, object] | None:
         length = self.headers.get("Content-Length", "")
         if not length.isdecimal() or int(length) > MAX_BODY_BYTES:
             self.close_connection = True
@@ -161,8 +230,7 @@ class _RoomHandler(BaseHTTPRequestHandler):
             body: object = json.loads(self.rfile.read(int(length)))
         except ValueError:
             return None
-        text = body.get("text") if isinstance(body, dict) else None
-        return text.strip() or None if isinstance(text, str) else None
+        return body if isinstance(body, dict) else None
 
     def _has_local_host(self) -> bool:
         """Reject other host names, which a hostile site could point at this computer."""

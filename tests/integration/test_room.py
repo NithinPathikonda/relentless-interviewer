@@ -7,7 +7,7 @@ import signal
 import subprocess
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from http.client import HTTPConnection
 from pathlib import Path
 
@@ -17,7 +17,7 @@ from coach import cli
 from coach.adapters.agy import AgyAccount, AgyInterviewer
 from coach.adapters.repos import GitRepoLibrary
 from coach.domain.errors import AgentError, ValidationError
-from coach.ports import ModelOption, Reply, UsageLimit
+from coach.ports import ModelOption, Reply, UsageLimit, VoiceState, VoiceStatus
 from coach.room import HOST, MAX_BODY_BYTES, TOKEN_HEADER, RoomServer
 
 GIT = shutil.which("git") or "git"
@@ -143,11 +143,51 @@ class _FakeAccount:
         raise AgentError("Antigravity did not report your limits.")
 
 
+class _FakeSpeaker:
+    def __init__(self) -> None:
+        self.enabled = False
+        self.calls: list[str] = []
+
+    def status(self) -> VoiceStatus:
+        state = VoiceState.READY if self.enabled else VoiceState.OFF
+        return VoiceStatus(self.enabled, state, 3.4 if self.enabled else None)
+
+    def set_enabled(self, enabled: bool) -> None:
+        self.enabled = enabled
+
+    def wake(self) -> None:
+        self.calls.append("wake")
+
+    def sleep(self) -> None:
+        self.calls.append("sleep")
+
+    def speak(self, text: str, speaker: str, style: str, pace: str) -> Generator[bytes]:
+        if speaker != "Aiden":
+            raise ValidationError("voice", "is not one of the voices")
+        if not self.enabled:
+            raise AgentError("The human voice is not ready yet.")
+        return self._pieces(text)
+
+    def _pieces(self, text: str) -> Generator[bytes]:
+        yield b"ab"
+        if text == "break":
+            raise AgentError("The human voice stopped.")
+        yield b"cd"
+
+    def close(self) -> None:
+        self.calls.append("close")
+
+
 @pytest.fixture
 def room(tmp_path: Path) -> Iterator[tuple[RoomServer, _FakeInterviewer]]:
     interviewer = _FakeInterviewer()
     with RoomServer(
-        ROOM_DIR, interviewer, GitRepoLibrary(tmp_path / "repos"), _FakeAccount(), port=0
+        ROOM_DIR,
+        interviewer,
+        GitRepoLibrary(tmp_path / "repos"),
+        _FakeAccount(),
+        _FakeSpeaker(),
+        port=0,
     ) as server:
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
         thread.start()
@@ -377,3 +417,44 @@ def test_room_reports_models_and_changes_them(room: tuple[RoomServer, _FakeInter
     assert _call(server, "POST", "/api/model", '{"text": "m-high"}', headers)[0] == 200
     assert interviewer.model == "m-high"
     assert _call(server, "POST", "/api/model", "{}", headers)[0] == 502
+
+
+def test_room_switches_the_voice_and_streams_speech(
+    room: tuple[RoomServer, _FakeInterviewer],
+) -> None:
+    server, _ = room
+    headers = {TOKEN_HEADER: server.token}
+    speech = {"text": "hi", "voice": "Aiden", "style": "natural", "pace": "normal"}
+
+    status, body, _ = _call(server, "GET", "/api/voice", headers=headers)
+    assert (status, json.loads(body)["state"]) == (200, "off")
+    assert _call(server, "POST", "/api/speech", json.dumps(speech), headers)[0] == 503
+    status, body, _ = _call(server, "POST", "/api/voice", '{"enabled": true}', headers)
+    assert json.loads(body) == {
+        "enabled": True,
+        "state": "ready",
+        "memory_gb": 3.4,
+        "reason": None,
+    }
+    for path in ("/api/voice/wake", "/api/voice/sleep"):
+        assert _call(server, "POST", path, "{}", headers)[0] == 200
+    for bad in ('{"enabled": "yes"}', "[]", "{"):
+        assert _call(server, "POST", "/api/voice", bad, headers)[0] == 400
+
+    # Each piece is length-prefixed; the empty piece says the speech is complete.
+    status, audio, _ = _call(server, "POST", "/api/speech", json.dumps(speech), headers)
+    assert (status, audio) == (200, "\0\0\0\2ab\0\0\0\2cd\0\0\0\0")
+    broken = json.dumps({**speech, "text": "break"})
+    assert _call(server, "POST", "/api/speech", broken, headers)[1] == "\0\0\0\2ab"
+    wrong = json.dumps({**speech, "voice": "Nobody"})
+    assert _call(server, "POST", "/api/speech", wrong, headers)[0] == 400
+
+
+def test_other_websites_cannot_use_the_voice(
+    room: tuple[RoomServer, _FakeInterviewer],
+) -> None:
+    server, _ = room
+    for headers in ({}, {TOKEN_HEADER: server.token, "Origin": "https://evil.example"}):
+        assert _call(server, "GET", "/api/voice", headers=headers)[0] == 403
+        assert _call(server, "POST", "/api/voice", '{"enabled": true}', headers)[0] == 403
+        assert _call(server, "POST", "/api/speech", "{}", headers)[0] == 403
