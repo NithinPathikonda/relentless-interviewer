@@ -116,11 +116,22 @@ After each committed change the weak-spot Markdown is regenerated. If that write
 - `git` runs without a shell or password prompt and stops after 3 minutes. Private repositories work when `git` is already signed in.
 - Sessions use the `custom` track with the repository name as the topic, so no schema change is needed.
 
+### `voice.py` and `voice/`
+- `voice/` is its own `uv` project (Python 3.12, `mlx-audio`, locked). `voice/model.json` pins the model and revision.
+- `voice/worker.py` reads one JSON request per line on stdin and writes `ready`, `audio` (base64 16-bit mono PCM, 24 kHz), `done` and `error` events. `{"cancel": id}` stops a request. It exits when stdin closes, even while loading or generating.
+- `QwenSpeaker` runs the worker in its own process group with `HF_HUB_OFFLINE=1`. States: `off`, `loading`, `ready`, `speaking`, `sleeping`, `failed`, `not_installed`. The switch is saved in `data/voice.json`; worker messages go to `data/voice.log`.
+- Limits: load 180 s, silence between audio pieces 30 s, idle 10 minutes. Stopping closes stdin, waits 3 s, then kills the group.
+- Voices: Aiden, Ryan. Styles: `natural`, `friendly`, `strict`. Paces: `slower`, `normal`, `faster`, added to the style instruction so that pitch does not change. Text is limited to 2,000 characters, and output length is capped by word count.
+- Measured on an Apple M5 with 16 GB: 0.17 s to first audio once loaded, generation about twice as fast as playback, 3.1 GB when ready and 3.8 GB while speaking, about 4 to 7 s to load.
+
 ## Room (`coach/room.py` and `room/`)
 - `RoomServer` listens on `127.0.0.1` only, port 8765 by default. The port is fixed so the browser remembers the microphone permission.
-- `GET /`, `/room.css` and `/room.js` are the only files served. The page receives a random token for each run.
+- `GET /`, `/room.css`, `/room.js` and `/icon.svg` are the only files served. The page receives a random token for each run.
 - `POST /api/message` with `{"text"}` returns `{"reply"}`. `POST /api/repo` with `{"text"}` copies a repository and returns its `{"name"}`. `POST /api/reset` starts a new conversation. Errors return `{"error"}`.
 - `GET /api/models` and `GET /api/limits` need the token too. `POST /api/model` with `{"text": ID}` changes the model. Limits are refreshed after a reply, at most once a minute.
+- `GET /api/voice` returns `{"enabled", "state", "memory_gb", "reason"}`. `POST /api/voice` with `{"enabled"}` is the switch; `POST /api/voice/wake` and `/api/voice/sleep` load and free it.
+- `POST /api/speech` with `{"text", "voice", "style", "pace"}` streams audio as pieces, each prefixed with a 4-byte big-endian length; an empty piece means complete. It returns 503 when the voice is not ready.
+- The page asks for one sentence at a time, plays pieces with Web Audio as they arrive, and uses the browser voice from the first sentence that fails. It checks `/api/voice` every 2 seconds.
 - Every request needs the exact `Host`. Every `POST` also needs the token header and, when present, the matching `Origin`. Bodies are limited to 64 KB.
 - Page states: setup, thinking, speaking, listening, ready. The microphone opens after each spoken question and stays open through pauses until the answer is sent.
 - Fenced blocks in a reply are shown but not spoken. If a turn fails, the answer returns to the text box.
@@ -146,6 +157,6 @@ After each committed change the weak-spot Markdown is regenerated. If that write
 
 ## Tests
 - Unit: domain, scheduler and services with in-memory fakes and a fixed clock.
-- Integration: SQLite, Markdown, runner and CLI in temporary folders. The room is tested with a fake `agy`.
+- Integration: SQLite, Markdown, runner and CLI in temporary folders. The room is tested with a fake `agy`. The voice tests run the real worker with stand-in libraries, so they need no model.
 - Speed: `coach brief` with 1,000 weak spots and 200 reports finishes in under 300 ms, measured as the best of five runs.
 - At least 90% coverage; `mypy --strict` and `ruff` clean.
