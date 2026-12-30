@@ -57,6 +57,7 @@
   const voiceRowEl = document.getElementById("voice-row");
   const voiceEl = document.getElementById("voice");
   const voiceTestBtn = document.getElementById("voice-test");
+  const accentEl = document.getElementById("accent");
   const micTestBtn = document.getElementById("mic-test");
   const micVuEl = document.getElementById("mic-vu");
   const micVuStatusEl = document.getElementById("mic-vu-status");
@@ -87,6 +88,7 @@
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
   const END_MESSAGE = "End interview";
+  const SUPPORTED_ACCENTS = ["en-US", "en-GB", "en-IN", "en-AU"];
   const MAX_REQUIREMENTS_CHARS = 8000;
   const PIP_STATUS_LABELS = {
     setup: "Ready",
@@ -1378,6 +1380,15 @@
     announce("Interrupted. Listening now.");
   }
 
+  function defaultAccent() {
+    const browserLang = (navigator.language || "").toLowerCase();
+    return SUPPORTED_ACCENTS.find((code) => code.toLowerCase() === browserLang) || "en-US";
+  }
+
+  function applyAccent(code) {
+    accentEl.value = SUPPORTED_ACCENTS.includes(code) ? code : defaultAccent();
+  }
+
   function startListening() {
     if (!Recognition) {
       setState("ready");
@@ -1388,7 +1399,7 @@
     stopListening();
     const active = new Recognition();
     recognition = active;
-    active.lang = navigator.language || "en-US";
+    active.lang = accentEl.value || defaultAccent();
     active.continuous = true;
     active.interimResults = true;
     heardText = answerEl.value.trim();
@@ -1899,6 +1910,7 @@
   });
 
   voiceEl.addEventListener("change", () => writeStorage("voice", voiceEl.value));
+  accentEl.addEventListener("change", () => writeStorage("accent", accentEl.value));
 
   voiceTestBtn.addEventListener("click", () => {
     announce("Playing the voice.");
@@ -2015,6 +2027,7 @@
   applyMicMode(readStorage("mic-mode") === "ptt" ? "ptt" : "open");
   applySoundEnabled(readStorage("arena-sound") === "true");
   applyUiMode(readStorage("room-ui-mode") === "arena" ? "arena" : "studio", false);
+  applyAccent(readStorage("accent") || defaultAccent());
   updateRepoField();
   updateRequirementsCount();
   updateUsageSummary();

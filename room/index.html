@@ -185,11 +185,23 @@
             </div>
 
             <div class="precheck-card" aria-label="Pre-interview check">
-              <div id="voice-row" class="field-group" hidden>
-                <label class="field-label" for="voice">Interviewer's voice</label>
-                <div class="voice-controls">
-                  <select id="voice" class="field"></select>
-                  <button type="button" id="voice-test" class="btn btn-compact">Test voice</button>
+              <div class="precheck-voice-grid">
+                <div id="voice-row" class="field-group" hidden>
+                  <label class="field-label" for="voice">Interviewer's voice</label>
+                  <div class="voice-controls">
+                    <select id="voice" class="field"></select>
+                    <button type="button" id="voice-test" class="btn btn-compact">Test voice</button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="accent">Your accent</label>
+                  <select id="accent" class="field">
+                    <option value="en-US">US</option>
+                    <option value="en-GB">UK</option>
+                    <option value="en-IN">India</option>
+                    <option value="en-AU">Australia</option>
+                  </select>
                 </div>
               </div>
 

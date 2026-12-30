@@ -1169,6 +1169,17 @@ body[data-mode="arena"] .arena-canvas {
   background: var(--bg);
 }
 
+.precheck-voice-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.precheck-voice-grid:has(#voice-row[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .precheck-row {
   display: flex;
   align-items: center;
@@ -1831,6 +1842,10 @@ body[data-mode="arena"] .arena-canvas {
 
   .debrief-stats {
     grid-template-columns: 1fr;
+  }
+
+  .precheck-voice-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
